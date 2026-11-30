@@ -66,7 +66,13 @@ h2 small{font-weight:400;color:var(--muted);font-size:15px;margin-left:6px}
 .btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .btn.warn{color:var(--red)}
 .btn.link{border-color:transparent;background:none;padding-inline:6px;color:var(--muted)}
-aside{position:sticky;top:16px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+aside{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+@media(min-width:861px){aside{position:sticky;top:16px}}
+aside.closed{padding:12px}
+aside.closed .btn{width:100%;justify-content:center;min-height:48px;font-size:16px}
+.btn.sm{min-height:34px;padding:5px 12px;font-size:14px}
+.tap{cursor:pointer}
+.btn.link.warn{color:var(--red)}
 aside h2{margin-top:0}
 form{display:grid;gap:12px}
 label{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--muted)}
@@ -398,9 +404,9 @@ function row(it) {
     ? `<form class="inline" data-renew="${esc(it.id)}"><label style="display:flex;gap:6px;align-items:center">New date <input type="date" id="renew-date" value="${esc(dstr(dnum(it.next) + 365))}" required></label><button class="btn pri">Save</button><button type="button" class="btn link" data-act="cancel">Cancel</button></form>`
     : confirmDel === it.id
       ? `<span class="err">Delete ${esc(it.name)}?</span><button class="btn warn" data-act="del-yes" data-id="${esc(it.id)}">Yes, delete</button><button class="btn link" data-act="cancel">Keep</button>`
-      : `<button class="btn link" data-act="edit" data-id="${esc(it.id)}">Edit</button>${auto ? '' : `<button class="btn link" data-act="renew" data-id="${esc(it.id)}">Renewed, set new date</button>`}${it.remind !== 'none' ? `<button class="btn link" data-act="ics" data-id="${esc(it.id)}">Add to calendar</button>` : ''}<button class="btn link" data-act="del" data-id="${esc(it.id)}">Delete</button>`;
+      : `<button class="btn sm" data-act="edit" data-id="${esc(it.id)}">Edit</button><button class="btn sm warn" data-act="del" data-id="${esc(it.id)}">Delete</button>${auto ? '' : `<button class="btn link" data-act="renew" data-id="${esc(it.id)}">Renewed, set new date</button>`}${it.remind !== 'none' ? `<button class="btn link" data-act="ics" data-id="${esc(it.id)}">Add to calendar</button>` : ''}`;
   return `<div class="row" id="row-${esc(it.id)}">${badge(it)}
-    <div><div class="nm">${esc(it.name)}</div><div class="meta">${esc(meta)}</div></div>
+    <div class="tap" data-act="edit" data-id="${esc(it.id)}" title="Edit"><div class="nm">${esc(it.name)}</div><div class="meta">${esc(meta)}</div></div>
     <div class="when"><b class="${cls}">${esc(rel(it.left))}</b><span>${esc(verb)} ${esc(fmt(it.next, Math.abs(it.left) > 300))}</span></div>
     <div class="acts">${acts}</div></div>`;
 }
@@ -417,7 +423,17 @@ function renderList(list) {
   el.innerHTML = groups.map(([t, g]) => `<h2>${esc(t)}<small>${g.length}</small></h2>${g.map(row).join('')}`).join('');
 }
 
+// On phones the form folds away behind a button so it never covers the list.
+let panelOpen = false;
+const narrow = () => matchMedia('(max-width:860px)').matches;
 function renderPanel() {
+  const panel = $('panel');
+  if (narrow() && !panelOpen && !editId) {
+    panel.className = 'closed';
+    panel.innerHTML = '<button class="btn pri" data-act="open-panel">+ Add something</button>';
+    return;
+  }
+  panel.className = '';
   const f = form, exp = f.kind === 'expires';
   $('panel').innerHTML = `<h2>${editId ? 'Edit item' : 'Add something'}</h2>
     ${editId ? '' : `<div class="quick" style="margin-bottom:12px">${QUICK.map((q, i) => `<button type="button" class="btn" data-act="quick" data-i="${i}">${esc(q.name)}</button>`).join('')}</div>`}
@@ -436,7 +452,9 @@ function renderPanel() {
       <label>Website <span style="font-weight:400">(optional, for the logo)</span><input id="f-site" value="${esc(f.site)}" placeholder="netflix.com" autocapitalize="off" autocorrect="off" inputmode="url"></label>
       <label>Note<textarea id="f-note" maxlength="500" placeholder="Last 4 digits, how to cancel, league ID…">${esc(f.note)}</textarea></label>
       ${formErr ? `<div class="err">${esc(formErr)}</div>` : ''}
-      <div class="inline"><button class="btn pri">${editId ? 'Save changes' : 'Add to list'}</button>${editId ? '<button type="button" class="btn link" data-act="cancel-edit">Cancel</button>' : ''}</div>
+      <div class="inline"><button class="btn pri">${editId ? 'Save changes' : 'Add to list'}</button>${editId || narrow() ? '<button type="button" class="btn link" data-act="cancel-edit">Cancel</button>' : ''}${editId ? (confirmDel === editId
+        ? `<span style="flex-basis:100%;height:0"></span><span class="err">Delete ${esc(f.name)}?</span><button type="button" class="btn warn" data-act="del-yes" data-id="${esc(editId)}">Yes, delete</button><button type="button" class="btn link" data-act="cancel-del-form">Keep</button>`
+        : `<button type="button" class="btn link warn" data-act="del-form" style="margin-left:auto">Delete</button>`) : ''}</div>
     </form>`;
 }
 
@@ -464,12 +482,15 @@ document.addEventListener('click', e => {
   const a = b.dataset.act, id = b.dataset.id, it = items.find(i => i.id === id);
   if (a === 'kind') { readForm(); form.kind = b.dataset.k; if (form.kind === 'expires') form.cycle = 'none'; else if (form.cycle === 'none') form.cycle = 'month'; renderPanel(); }
   else if (a === 'quick') { form = { ...blank(), ...QUICK[b.dataset.i] }; editId = null; formErr = ''; renderPanel(); $('f-date').focus(); }
-  else if (a === 'edit') { form = { ...blank(), ...it, cost: it.cost ?? '' }; editId = id; formErr = ''; renderPanel(); $('panel').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-  else if (a === 'cancel-edit') { form = blank(); editId = null; formErr = ''; renderPanel(); }
+  else if (a === 'edit' && it) { form = { ...blank(), ...it, cost: it.cost ?? '' }; editId = id; panelOpen = true; formErr = ''; confirmDel = renewing = null; renderList(view()); renderPanel(); $('panel').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  else if (a === 'cancel-edit') { form = blank(); editId = null; panelOpen = false; formErr = ''; renderPanel(); }
+  else if (a === 'del-form') { confirmDel = editId; renderPanel(); }
+  else if (a === 'cancel-del-form') { confirmDel = null; renderPanel(); }
+  else if (a === 'open-panel') { panelOpen = true; renderPanel(); $('f-name').focus(); }
   else if (a === 'del') { confirmDel = id; renewing = null; renderList(view()); }
   else if (a === 'renew') { renewing = id; confirmDel = null; renderList(view()); $('renew-date')?.focus(); }
   else if (a === 'cancel') { confirmDel = renewing = null; renderList(view()); }
-  else if (a === 'del-yes') { confirmDel = null; items = items.filter(i => i.id !== id); if (editId === id) { editId = null; form = blank(); } persist(); render(); }
+  else if (a === 'del-yes') { confirmDel = null; items = items.filter(i => i.id !== id); if (editId === id) { editId = null; form = blank(); panelOpen = false; } persist(); render(); }
   else if (a === 'ics' && it) download(`${slug(it.name)}.ics`, ics([it]), 'text/calendar');
   else if (a === 'ics-all') { const list = items.filter(i => i.remind !== 'none'); if (list.length) download('renewal-minder.ics', ics(list), 'text/calendar'); else msg('Nothing with calendar alerts yet.'); }
   else if (a === 'backup') saveFile(`renewal-minder-backup-${TODAY}.json`, JSON.stringify({ app: 'renewal-minder', version: 1, exported: TODAY, items }, null, 2), 'application/json');
@@ -498,7 +519,7 @@ document.addEventListener('submit', e => {
     if (editId) items = items.map(i => (i.id === editId ? { ...i, ...body } : i));
     else items.push({ id: newId(), ...body });
     formErr = '';
-    if (persist()) { form = blank(); editId = null; }
+    if (persist()) { form = blank(); editId = null; panelOpen = false; }
     render();
   } else if (e.target.dataset.renew) {
     const id = e.target.dataset.renew, d = $('renew-date').value;
@@ -534,6 +555,7 @@ document.addEventListener('change', e => {
 addEventListener('storage', e => { if (e.key === KEY) { items = load(); render(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && localToday() !== TODAY) render(); });
 new ResizeObserver(() => renderTrack(view())).observe($('track'));
+matchMedia('(max-width:860px)').addEventListener?.('change', () => renderPanel());
 items = load();
 renderInstallTip();
 render();
