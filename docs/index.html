@@ -93,6 +93,7 @@ footer .inline{margin:8px 0 12px}
   <div>
     <h1>Renewals &amp; expiries</h1>
     <p class="lede" id="lede">Everything that renews or runs out, in date order.</p>
+    <p style="margin:12px 0 0"><button class="btn" data-act="backup">Save a copy to Files</button></p>
   </div>
   <div class="figs" id="figs"></div>
 </header>
@@ -115,11 +116,12 @@ footer .inline{margin:8px 0 12px}
   <p>Your list is stored <b>only in this browser on this device</b>. Nothing is sent anywhere. Logos are loaded from Google's favicon service using just the website name you enter.</p>
   <div class="inline">
     <button class="btn" data-act="ics-all">Add all to calendar</button>
-    <button class="btn" data-act="backup">Download backup</button>
+    <button class="btn pri" data-act="backup">Save a copy to Files</button>
+    <button class="btn" data-act="csv">Save as spreadsheet (CSV)</button>
     <label class="btn" style="display:inline-flex;font-size:14px;color:var(--ink)">Restore backup<input type="file" id="restore" accept="application/json,.json" hidden></label>
     <span id="dataMsg" class="ok"></span>
   </div>
-  <p>Back up every so often. Clearing your browser data, or a new phone, will lose the list.</p>
+  <p>Save a copy every so often. Clearing your browser data, or a new phone, will lose the list. On iPhone, <b>Save a copy to Files</b> opens the share sheet: choose <b>Save to Files</b>. Use <b>Restore backup</b> with that file to bring the list back. The CSV version opens in Numbers or Excel for reading, but can't be restored.</p>
 </footer>
 
 <script>
@@ -245,6 +247,28 @@ function vevent(it) {
 function ics(list) {
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Renewal Minder//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
     ...list.flatMap(vevent), 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
+}
+// On phones and tablets, hand the file to the share sheet (which has "Save to Files");
+// elsewhere, or if sharing files isn't supported, fall back to a normal download.
+async function saveFile(name, text, type) {
+  const file = new File([text], name, { type });
+  if (navigator.maxTouchPoints > 0 && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return; }
+    catch (e) { if (e?.name === 'AbortError') return; }
+  }
+  download(name, text, type);
+  msg('Saved to your Downloads.');
+}
+function csv(list) {
+  const cell = v => {
+    let t = String(v ?? '');
+    if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; // stop spreadsheets treating text as formulas
+    return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+  };
+  const head = ['Name', 'Type', 'Category', 'Next date', 'Date entered', 'Repeats', 'Cost (USD)', 'Calendar alerts', 'Website', 'Note'];
+  const rows = list.map(i => [i.name, i.kind === 'expires' ? 'Expires' : 'Renews', CATS[i.category]?.[0] || i.category, nextDate(i), i.date,
+    CYCLES[i.cycle] || '', i.cost ?? '', REMIND[i.remind]?.[0] || '', i.site || '', i.note || '']);
+  return '\ufeff' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 function download(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -392,7 +416,8 @@ document.addEventListener('click', e => {
   else if (a === 'del-yes') { confirmDel = null; items = items.filter(i => i.id !== id); if (editId === id) { editId = null; form = blank(); } persist(); render(); }
   else if (a === 'ics' && it) download(`${slug(it.name)}.ics`, ics([it]), 'text/calendar');
   else if (a === 'ics-all') { const list = items.filter(i => i.remind !== 'none'); if (list.length) download('renewal-minder.ics', ics(list), 'text/calendar'); else msg('Nothing with calendar alerts yet.'); }
-  else if (a === 'backup') download(`renewal-minder-backup-${TODAY}.json`, JSON.stringify({ app: 'renewal-minder', version: 1, exported: TODAY, items }, null, 2), 'application/json');
+  else if (a === 'backup') saveFile(`renewal-minder-backup-${TODAY}.json`, JSON.stringify({ app: 'renewal-minder', version: 1, exported: TODAY, items }, null, 2), 'application/json');
+  else if (a === 'csv') saveFile(`renewal-minder-${TODAY}.csv`, csv(view()), 'text/csv');
   else if (a === 'restore-yes') { items = restorePending; restorePending = null; persist(); render(); $('dataMsg').textContent = `Restored ${items.length} items.`; }
   else if (a === 'restore-no') { restorePending = null; $('dataMsg').textContent = ''; }
   else if (a === 'jump') { const r = $('row-' + id); r?.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (r) { r.style.background = 'var(--sea)'; setTimeout(() => { r.style.background = ''; }, 1400); } }
