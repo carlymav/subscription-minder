@@ -1,0 +1,15 @@
+{
+  "name": "Renewal Minder",
+  "short_name": "Minder",
+  "description": "Track renewals and expiries. Your list is stored only on this device.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fbfbf2",
+  "theme_color": "#13242e",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

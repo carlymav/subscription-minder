@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Renewal Minder</title>
+<meta name="description" content="Track renewals and expiries. Your list is stored only on this device.">
+<meta name="theme-color" content="#13242e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Minder">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--panel:light-dark(#ffffff,#132831);--sea:light-dark(#bfe3ee,#133847);--seadeep:light-dark(#9fd2e2,#1b4a5c);--ink:light-dark(#13242e,#e7eff1);--muted:light-dark(#4d626e,#a3b8c1);--line:light-dark(#dcdfcd,#26434f);--brown:light-dark(#a8551b,#e8955a);--route:light-dark(#d6127e,#ff5aae);--red:light-dark(#c8102e,#ff7272);--amber:light-dark(#a35a00,#f5b041)}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,sans-serif;overflow-x:clip;margin:0;padding-bottom:env(safe-area-inset-bottom)}
+.wrap{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));max-width:1240px;margin:0 auto}
+header.wrap{display:flex;flex-wrap:wrap;gap:16px 40px;align-items:end;justify-content:space-between;padding-top:calc(env(safe-area-inset-top,0px) + 24px);padding-bottom:20px}
+h1{font-weight:800;font-size:clamp(32px,5vw,46px);line-height:1.05;letter-spacing:-.02em;margin:0}
+.lede{color:var(--muted);margin:6px 0 0}
+.figs{display:flex;flex-wrap:wrap;gap:8px 32px}
+.fig .n{font-weight:800;font-size:26px;line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.fig .l{color:var(--muted);font-size:14px}
+.fig.alert .n{color:var(--red)}
+.band{background:var(--sea);border-block:1px solid var(--seadeep)}
+.band .wrap{padding-block:18px 14px}
+.track{position:relative;height:var(--h,120px)}
+.track .rail{position:absolute;left:0;right:0;bottom:28px;height:4px;background:var(--route);border-radius:2px;opacity:.85}
+.tick{position:absolute;bottom:0;font-size:13px;color:var(--muted);border-left:1px solid var(--seadeep);height:44px;padding-left:4px;display:flex;align-items:end;white-space:nowrap}
+.stop{position:absolute;width:30px;height:30px;margin-left:-15px;border-radius:50%;border:3px solid var(--route);background:var(--panel);color:var(--ink);font:800 11px/24px Overpass,sans-serif;text-align:center;cursor:pointer;padding:0}
+.stop.exp{border-color:var(--brown);border-radius:6px}
+.stop.soon{background:var(--route);color:#fff}
+.stop.exp.soon{background:var(--brown)}
+.stop:focus-visible,.stop:hover{outline:3px solid var(--ink);outline-offset:1px}
+.today{position:absolute;left:0;bottom:36px;font-weight:800;font-size:13px;background:var(--ink);color:var(--bg);padding:1px 7px;border-radius:4px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--muted);margin-top:8px}
+.legend i{display:inline-block;width:12px;height:12px;border:3px solid var(--route);border-radius:50%;margin-right:6px;vertical-align:-1px}
+.legend i.e{border-color:var(--brown);border-radius:3px}
+main.wrap{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:32px;padding-block:24px 40px;align-items:start}
+@media(max-width:860px){main.wrap{grid-template-columns:minmax(0,1fr)}aside{order:-1}}
+h2{font-size:20px;font-weight:800;margin:24px 0 8px;letter-spacing:-.01em}
+h2:first-child{margin-top:0}
+h2 small{font-weight:400;color:var(--muted);font-size:15px;margin-left:6px}
+.row{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.badge{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:14px;color:#fff;background:var(--route);overflow:hidden}
+.badge.exp{background:var(--brown);border-radius:9px}
+.badge.img{position:relative;background:var(--route)}
+.badge.img.exp{background:var(--brown)}
+.badge.img img{position:absolute;inset:0;width:100%;height:100%;padding:7px;background:#fff;border-radius:inherit;opacity:0}
+.badge.img.loaded img{opacity:1}
+.nm{font-weight:600;overflow-wrap:anywhere}
+.meta{color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+.when{text-align:right}
+.when b{display:block;white-space:nowrap}
+.when span{font-size:14px;color:var(--muted);white-space:nowrap}
+.when b.over{color:var(--red)}
+.when b.soon{color:var(--amber)}
+.acts{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.btn{font:600 14px Overpass,sans-serif;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:7px 12px;min-height:36px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.btn:hover{border-color:var(--ink)}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.warn{color:var(--red)}
+.btn.link{border-color:transparent;background:none;padding-inline:6px;color:var(--muted)}
+aside{position:sticky;top:16px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+aside h2{margin-top:0}
+form{display:grid;gap:12px}
+label{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--muted)}
+input,select,textarea{font:16px Overpass,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;width:100%}
+textarea{min-height:60px;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{flex:1;font:600 15px Overpass,sans-serif;border:0;background:var(--bg);color:var(--muted);padding:9px;cursor:pointer}
+.seg button.on{background:var(--ink);color:var(--bg)}
+.quick{display:flex;flex-wrap:wrap;gap:6px}
+.quick .btn{font-size:13px;min-height:32px;padding:4px 10px}
+.msg{padding:12px 14px;border-radius:10px;background:var(--sea);margin-bottom:12px;font-size:15px}
+.empty{padding:28px 0;color:var(--muted)}
+.err{color:var(--red);font-size:14px}
+.ok{color:var(--muted);font-size:14px}
+.inline{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.inline input{width:auto;min-height:36px;padding:4px 8px}
+footer.wrap{padding-block:8px 48px;color:var(--muted);font-size:14px;border-top:1px solid var(--line)}
+footer h2{color:var(--ink)}
+footer .inline{margin:8px 0 12px}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <div>
+    <h1>Renewals &amp; expiries</h1>
+    <p class="lede" id="lede">Everything that renews or runs out, in date order.</p>
+  </div>
+  <div class="figs" id="figs"></div>
+</header>
+
+<section class="band" aria-label="Next 12 months">
+  <div class="wrap">
+    <div class="track" id="track"></div>
+    <div class="legend"><span><i></i>Renews</span><span><i class="e"></i>Expires</span><span>Filled = within 30 days</span><span id="overdueNote"></span></div>
+  </div>
+</section>
+
+<main class="wrap">
+  <section id="list" aria-live="polite"></section>
+  <aside id="panel"></aside>
+</main>
+
+<footer class="wrap">
+  <div id="installTip"></div>
+  <h2>Your data</h2>
+  <p>Your list is stored <b>only in this browser on this device</b>. Nothing is sent anywhere. Logos are loaded from Google's favicon service using just the website name you enter.</p>
+  <div class="inline">
+    <button class="btn" data-act="ics-all">Add all to calendar</button>
+    <button class="btn" data-act="backup">Download backup</button>
+    <label class="btn" style="display:inline-flex;font-size:14px;color:var(--ink)">Restore backup<input type="file" id="restore" accept="application/json,.json" hidden></label>
+    <span id="dataMsg" class="ok"></span>
+  </div>
+  <p>Back up every so often. Clearing your browser data, or a new phone, will lose the list.</p>
+</footer>
+
+<script>
+{
+const KEY = 'renewal-minder:v1';
+const CATS = {
+  subscription: ['Subscription', 'renews', 'week'], membership: ['Membership', 'renews', 'week'], fantasy: ['Fantasy league', 'renews', 'month'],
+  insurance: ['Insurance', 'renews', 'month'], card: ['Credit card', 'expires', 'month'], document: ['Passport / ID', 'expires', 'months9'],
+  warranty: ['Warranty', 'expires', 'month'], other: ['Other', 'renews', 'week'],
+};
+const CYCLES = { none: 'One-off', week: 'Weekly', month: 'Monthly', quarter: 'Quarterly', year: 'Yearly' };
+// Reminder presets: days-before at which the phone calendar alerts.
+const REMIND = {
+  none: ['No alerts', []],
+  day: ['On the day', [0]],
+  week: ['1 week & 1 day before', [7, 1]],
+  month: ['1 month, then weekly', [30, 23, 16, 9, 2]],
+  months3: ['3 months, then monthly', [90, 60, 30, 7]],
+  months9: ['9 months, then monthly', [270, 180, 120, 90, 60, 30]],
+};
+const QUICK = [
+  { name: 'Chase Sapphire annual fee', category: 'card', kind: 'renews', cycle: 'year', site: 'chase.com', remind: 'month' },
+  { name: 'Chase Sapphire card expiry', category: 'card', kind: 'expires', cycle: 'none', site: 'chase.com', remind: 'month' },
+  { name: 'Yahoo Fantasy league', category: 'fantasy', kind: 'renews', cycle: 'year', site: 'yahoo.com', remind: 'month' },
+  { name: 'ESPN Fantasy league', category: 'fantasy', kind: 'renews', cycle: 'year', site: 'espn.com', remind: 'month' },
+  { name: 'Passport', category: 'document', kind: 'expires', cycle: 'none', site: '', remind: 'months9' },
+  { name: "Driver's licence", category: 'document', kind: 'expires', cycle: 'none', site: '', remind: 'months3' },
+];
+const PER_MONTH = { week: 52 / 12, month: 1, quarter: 1 / 3, year: 1 / 12 };
+
+let items = [], form = blank(), editId = null, confirmDel = null, renewing = null, formErr = '', restorePending = null;
+
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const localToday = () => { const n = new Date(); return `${n.getFullYear()}-${pad(n.getMonth() + 1)}-${pad(n.getDate())}`; };
+let TODAY = localToday();
+const dnum = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
+const dstr = n => new Date(n * 864e5).toISOString().slice(0, 10);
+const days = (a, b) => dnum(b) - dnum(a);
+const validDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && dstr(dnum(s)) === s;
+function addMonths(s, k, anchor) {
+  const [y, m] = s.split('-').map(Number);
+  const t = y * 12 + m - 1 + k, ny = Math.floor(t / 12), nm = t % 12;
+  const dim = new Date(Date.UTC(ny, nm + 1, 0)).getUTCDate();
+  return `${ny}-${pad(nm + 1)}-${pad(Math.min(anchor, dim))}`;
+}
+function step(s, cycle, anchor) {
+  if (cycle === 'week') return dstr(dnum(s) + 7);
+  return addMonths(s, { month: 1, quarter: 3, year: 12 }[cycle], anchor);
+}
+const rolls = it => it.kind === 'renews' && it.cycle && it.cycle !== 'none' && CYCLES[it.cycle];
+function nextDate(it) {
+  let d = it.date;
+  if (!rolls(it)) return d;
+  const anchor = Number(it.date.slice(8));
+  for (let i = 0; i < 2000 && d < TODAY; i++) d = step(d, it.cycle, anchor);
+  return d;
+}
+const fmt = (s, yr) => new Date(dnum(s) * 864e5).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: yr ? 'numeric' : undefined, timeZone: 'UTC' });
+function rel(n) {
+  if (n < -1) return `${-n} days ago`;
+  if (n === -1) return 'yesterday';
+  if (n === 0) return 'today';
+  if (n === 1) return 'tomorrow';
+  if (n < 60) return `in ${n} days`;
+  if (n < 730) return `in ${Math.round(n / 30.44)} months`;
+  return `in ${(n / 365.25).toFixed(1)} years`;
+}
+const money = v => { try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(v); } catch { return '$' + v.toFixed(2); } };
+const initials = s => (s || '?').split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+function cleanSite(s) {
+  s = String(s || '').trim().toLowerCase();
+  if (!s) return '';
+  try { s = new URL(/^[a-z]+:\/\//.test(s) ? s : 'https://' + s).hostname; } catch { return ''; }
+  return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(s) ? s : '';
+}
+function blank() { return { name: '', category: 'subscription', kind: 'renews', date: '', cycle: 'month', cost: '', note: '', site: '', remind: 'week' }; }
+
+// ---------- storage (this device only) ----------
+function load() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || '[]');
+    return Array.isArray(raw) ? raw.filter(i => i && i.id && i.name && validDate(i.date)) : [];
+  } catch { return []; }
+}
+function persist() {
+  try { localStorage.setItem(KEY, JSON.stringify(items)); return true; }
+  catch { formErr = 'This browser would not save. Private browsing mode can block storage.'; return false; }
+}
+if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+
+// ---------- calendar export ----------
+function icsText(s) { return String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'); }
+function fold(line) {
+  const out = []; let cur = '';
+  for (const ch of line) {
+    if (new TextEncoder().encode(cur + ch).length > (out.length ? 74 : 75)) { out.push(cur); cur = ''; }
+    cur += ch;
+  }
+  out.push(cur);
+  return out.join('\r\n ');
+}
+function vevent(it) {
+  const start = nextDate(it), ymd = s => s.replace(/-/g, '');
+  const verb = it.kind === 'expires' ? 'expires' : rolls(it) ? 'renews' : 'is due';
+  const cost = it.cost ? ` (${money(it.cost)})` : '';
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const lines = ['BEGIN:VEVENT', `UID:${it.id}@renewal-minder`, `DTSTAMP:${stamp}`,
+    `DTSTART;VALUE=DATE:${ymd(start)}`, `DTEND;VALUE=DATE:${ymd(dstr(dnum(start) + 1))}`,
+    `SUMMARY:${icsText(`${it.name} ${verb}${cost}`)}`, 'TRANSP:TRANSPARENT'];
+  if (it.note) lines.push(`DESCRIPTION:${icsText(it.note)}`);
+  if (rolls(it)) lines.push({ week: 'RRULE:FREQ=WEEKLY', month: 'RRULE:FREQ=MONTHLY', quarter: 'RRULE:FREQ=MONTHLY;INTERVAL=3', year: 'RRULE:FREQ=YEARLY' }[it.cycle]);
+  for (const n of (REMIND[it.remind] || REMIND.week)[1]) {
+    // All-day events start at midnight; alert at 9am, n days before.
+    const trig = n === 0 ? 'TRIGGER:PT9H' : `TRIGGER:-P${n - 1}DT15H`;
+    lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(`${it.name} ${verb} ${n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`}`)}`, trig, 'END:VALARM');
+  }
+  lines.push('END:VEVENT');
+  return lines;
+}
+function ics(list) {
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Renewal Minder//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    ...list.flatMap(vevent), 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
+}
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'item';
+
+// ---------- rendering ----------
+function view() {
+  return items.map(it => { const nd = nextDate(it); return { ...it, next: nd, left: days(TODAY, nd) }; })
+    .sort((a, b) => a.next.localeCompare(b.next) || a.name.localeCompare(b.name));
+}
+
+function renderFigs(list) {
+  const monthly = list.reduce((s, i) => s + (rolls(i) && i.cost ? i.cost * PER_MONTH[i.cycle] : 0), 0);
+  const d30 = list.filter(i => i.left >= 0 && i.left <= 30).length;
+  const over = list.filter(i => i.left < 0).length;
+  const fig = (n, l, cls = '') => `<div class="fig ${cls}"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`;
+  $('figs').innerHTML = fig(money(monthly), 'a month') + fig(money(monthly * 12), 'a year') + fig(d30, 'due in 30 days') +
+    (over ? fig(over, 'expired / overdue', 'alert') : fig(list.length, 'tracked'));
+  const nxt = list.find(i => i.left >= 0);
+  $('lede').textContent = nxt ? `Next up: ${nxt.name}, ${rel(nxt.left)}.` : 'Everything that renews or runs out, in date order.';
+}
+
+function renderTrack(list) {
+  const el = $('track'), W = el.clientWidth || 600, span = 365, ticks = [];
+  for (let k = 0; k <= 12; k++) {
+    const first = addMonths(TODAY.slice(0, 8) + '01', k, 1), off = days(TODAY, first);
+    const label = new Date(dnum(first) * 864e5).toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' });
+    if (off > 0 && off < span) ticks.push(`<div class="tick" style="left:${(off / span * 100).toFixed(2)}%">${W < 520 && k % 2 ? '' : esc(label)}</div>`);
+  }
+  const lanes = [], stops = [];
+  for (const it of list.filter(i => i.left >= 0 && i.left <= span)) {
+    const x = it.left / span * (W - 16) + 8;
+    let lane = lanes.findIndex(last => x - last >= 34);
+    if (lane < 0) { lane = lanes.length; lanes.push(x); } else lanes[lane] = x;
+    stops.push(`<button class="stop ${it.kind === 'expires' ? 'exp' : ''} ${it.left <= 30 ? 'soon' : ''}" style="left:${x.toFixed(1)}px;bottom:${16 + lane * 36}px" data-act="jump" data-id="${esc(it.id)}" title="${esc(`${it.name}: ${fmt(it.next, true)} (${rel(it.left)})`)}" aria-label="${esc(`${it.name}, ${fmt(it.next, true)}`)}">${esc(initials(it.name))}</button>`);
+  }
+  el.style.setProperty('--h', `${Math.max(96, 70 + lanes.length * 36)}px`);
+  el.innerHTML = '<div class="rail"></div>' + ticks.join('') + stops.join('') + (stops.length ? '' : '<div class="today">Today</div>');
+  const over = list.filter(i => i.left < 0).length;
+  $('overdueNote').textContent = over ? `${over} overdue, listed first below` : '';
+}
+
+function badge(it) {
+  const exp = it.kind === 'expires';
+  if (it.site) {
+    const fb = esc(initials(it.name));
+    return `<div class="badge img ${exp ? 'exp' : ''}" aria-hidden="true" data-fb="${fb}" data-exp="${exp ? 1 : ''}">${fb}<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(it.site)}&sz=64" alt="" referrerpolicy="no-referrer" loading="lazy"></div>`;
+  }
+  return `<div class="badge ${exp ? 'exp' : ''}" aria-hidden="true">${esc(initials(it.name))}</div>`;
+}
+document.addEventListener('load', e => {
+  const b = e.target.tagName === 'IMG' && e.target.closest('.badge.img');
+  // Google returns a 16px globe for unknown sites; keep the initials then.
+  if (b && e.target.naturalWidth >= 32) b.classList.add('loaded');
+}, true);
+document.addEventListener('error', e => {
+  const b = e.target.tagName === 'IMG' && e.target.closest('.badge.img');
+  if (b) { b.className = 'badge' + (b.dataset.exp ? ' exp' : ''); b.textContent = b.dataset.fb; }
+}, true);
+
+function row(it) {
+  const exp = it.kind === 'expires', auto = rolls(it);
+  const cls = it.left < 0 ? 'over' : it.left <= 30 ? 'soon' : '';
+  const verb = exp ? (it.left < 0 ? 'Expired' : 'Expires') : auto ? 'Renews' : (it.left < 0 ? 'Was due' : 'Due');
+  const meta = [CATS[it.category]?.[0], auto ? CYCLES[it.cycle] : '', it.cost ? money(it.cost) : '', it.note].filter(Boolean).join(' · ');
+  const acts = renewing === it.id
+    ? `<form class="inline" data-renew="${esc(it.id)}"><label style="display:flex;gap:6px;align-items:center">New date <input type="date" id="renew-date" value="${esc(dstr(dnum(it.next) + 365))}" required></label><button class="btn pri">Save</button><button type="button" class="btn link" data-act="cancel">Cancel</button></form>`
+    : confirmDel === it.id
+      ? `<span class="err">Delete ${esc(it.name)}?</span><button class="btn warn" data-act="del-yes" data-id="${esc(it.id)}">Yes, delete</button><button class="btn link" data-act="cancel">Keep</button>`
+      : `<button class="btn link" data-act="edit" data-id="${esc(it.id)}">Edit</button>${auto ? '' : `<button class="btn link" data-act="renew" data-id="${esc(it.id)}">Renewed, set new date</button>`}${it.remind !== 'none' ? `<button class="btn link" data-act="ics" data-id="${esc(it.id)}">Add to calendar</button>` : ''}<button class="btn link" data-act="del" data-id="${esc(it.id)}">Delete</button>`;
+  return `<div class="row" id="row-${esc(it.id)}">${badge(it)}
+    <div><div class="nm">${esc(it.name)}</div><div class="meta">${esc(meta)}</div></div>
+    <div class="when"><b class="${cls}">${esc(rel(it.left))}</b><span>${esc(verb)} ${esc(fmt(it.next, Math.abs(it.left) > 300))}</span></div>
+    <div class="acts">${acts}</div></div>`;
+}
+
+function renderList(list) {
+  const el = $('list');
+  if (!list.length) { el.innerHTML = `<h2>Nothing tracked yet</h2><p class="empty" style="padding-top:0">Add your first item with the form${matchMedia('(max-width:860px)').matches ? ' above' : ' on the right'}, or pick a quick start.</p>`; return; }
+  const groups = [
+    ['Needs attention', list.filter(i => i.left < 0)],
+    ['Next 30 days', list.filter(i => i.left >= 0 && i.left <= 30)],
+    ['Next 3 months', list.filter(i => i.left > 30 && i.left <= 92)],
+    ['Later', list.filter(i => i.left > 92)],
+  ].filter(g => g[1].length);
+  el.innerHTML = groups.map(([t, g]) => `<h2>${esc(t)}<small>${g.length}</small></h2>${g.map(row).join('')}`).join('');
+}
+
+function renderPanel() {
+  const f = form, exp = f.kind === 'expires';
+  $('panel').innerHTML = `<h2>${editId ? 'Edit item' : 'Add something'}</h2>
+    ${editId ? '' : `<div class="quick" style="margin-bottom:12px">${QUICK.map((q, i) => `<button type="button" class="btn" data-act="quick" data-i="${i}">${esc(q.name)}</button>`).join('')}</div>`}
+    <form id="item-form" novalidate>
+      <label>Name<input id="f-name" value="${esc(f.name)}" maxlength="100" placeholder="Netflix, passport, Sapphire fee…" autocomplete="off"></label>
+      <div class="seg" role="group" aria-label="Type"><button type="button" class="${exp ? '' : 'on'}" data-act="kind" data-k="renews">Renews</button><button type="button" class="${exp ? 'on' : ''}" data-act="kind" data-k="expires">Expires</button></div>
+      <div class="two">
+        <label>${exp ? 'Expiry date' : 'Next date'}<input type="date" id="f-date" value="${esc(f.date)}"></label>
+        <label>Category<select id="f-category">${Object.entries(CATS).map(([k, [l]]) => `<option value="${k}" ${f.category === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      </div>
+      ${exp ? '' : `<div class="two">
+        <label>Repeats<select id="f-cycle">${Object.entries(CYCLES).map(([k, l]) => `<option value="${k}" ${f.cycle === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+        <label>Cost (USD)<input type="number" id="f-cost" min="0" step="0.01" inputmode="decimal" value="${esc(f.cost)}" placeholder="0.00"></label>
+      </div>`}
+      <label>Calendar alerts<select id="f-remind">${Object.entries(REMIND).map(([k, [l]]) => `<option value="${k}" ${f.remind === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      <label>Website <span style="font-weight:400">(optional, for the logo)</span><input id="f-site" value="${esc(f.site)}" placeholder="netflix.com" autocapitalize="off" autocorrect="off" inputmode="url"></label>
+      <label>Note<textarea id="f-note" maxlength="500" placeholder="Last 4 digits, how to cancel, league ID…">${esc(f.note)}</textarea></label>
+      ${formErr ? `<div class="err">${esc(formErr)}</div>` : ''}
+      <div class="inline"><button class="btn pri">${editId ? 'Save changes' : 'Add to list'}</button>${editId ? '<button type="button" class="btn link" data-act="cancel-edit">Cancel</button>' : ''}</div>
+    </form>`;
+}
+
+function renderInstallTip() {
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  $('installTip').innerHTML = ios && !standalone
+    ? '<div class="msg" style="margin-top:16px"><b>On iPhone:</b> tap Share, then <b>Add to Home Screen</b>, and use the app from there. iPhone keeps a home-screen app\'s data separately from Safari, so add your items in the home-screen app, not in this tab.</div>'
+    : '';
+}
+
+function render() { TODAY = localToday(); const list = view(); renderFigs(list); renderTrack(list); renderList(list); renderPanel(); }
+
+function readForm() {
+  const v = id => $(id)?.value;
+  for (const [k, id] of [['name', 'f-name'], ['date', 'f-date'], ['category', 'f-category'], ['note', 'f-note'], ['site', 'f-site'], ['remind', 'f-remind']]) {
+    if ($(id)) form[k] = v(id);
+  }
+  if ($('f-cycle')) { form.cycle = v('f-cycle'); form.cost = v('f-cost'); }
+}
+const msg = t => { $('dataMsg').textContent = t; setTimeout(() => { if ($('dataMsg').textContent === t) $('dataMsg').textContent = ''; }, 5000); };
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const a = b.dataset.act, id = b.dataset.id, it = items.find(i => i.id === id);
+  if (a === 'kind') { readForm(); form.kind = b.dataset.k; if (form.kind === 'expires') form.cycle = 'none'; else if (form.cycle === 'none') form.cycle = 'month'; renderPanel(); }
+  else if (a === 'quick') { form = { ...blank(), ...QUICK[b.dataset.i] }; editId = null; formErr = ''; renderPanel(); $('f-date').focus(); }
+  else if (a === 'edit') { form = { ...blank(), ...it, cost: it.cost ?? '' }; editId = id; formErr = ''; renderPanel(); $('panel').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  else if (a === 'cancel-edit') { form = blank(); editId = null; formErr = ''; renderPanel(); }
+  else if (a === 'del') { confirmDel = id; renewing = null; renderList(view()); }
+  else if (a === 'renew') { renewing = id; confirmDel = null; renderList(view()); $('renew-date')?.focus(); }
+  else if (a === 'cancel') { confirmDel = renewing = null; renderList(view()); }
+  else if (a === 'del-yes') { confirmDel = null; items = items.filter(i => i.id !== id); if (editId === id) { editId = null; form = blank(); } persist(); render(); }
+  else if (a === 'ics' && it) download(`${slug(it.name)}.ics`, ics([it]), 'text/calendar');
+  else if (a === 'ics-all') { const list = items.filter(i => i.remind !== 'none'); if (list.length) download('renewal-minder.ics', ics(list), 'text/calendar'); else msg('Nothing with calendar alerts yet.'); }
+  else if (a === 'backup') download(`renewal-minder-backup-${TODAY}.json`, JSON.stringify({ app: 'renewal-minder', version: 1, exported: TODAY, items }, null, 2), 'application/json');
+  else if (a === 'restore-yes') { items = restorePending; restorePending = null; persist(); render(); $('dataMsg').textContent = `Restored ${items.length} items.`; }
+  else if (a === 'restore-no') { restorePending = null; $('dataMsg').textContent = ''; }
+  else if (a === 'jump') { const r = $('row-' + id); r?.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (r) { r.style.background = 'var(--sea)'; setTimeout(() => { r.style.background = ''; }, 1400); } }
+});
+
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  if (e.target.id === 'item-form') {
+    readForm();
+    const name = form.name.trim();
+    if (!name) { formErr = 'Give it a name.'; renderPanel(); return; }
+    if (!validDate(form.date)) { formErr = 'Pick a date.'; renderPanel(); return; }
+    const cost = form.kind === 'renews' && form.cost !== '' ? Math.round(Number(form.cost) * 100) / 100 : null;
+    if (cost !== null && !(cost >= 0)) { formErr = 'Cost should be a number.'; renderPanel(); return; }
+    const site = cleanSite(form.site);
+    if (form.site.trim() && !site) { formErr = 'Website should look like example.com.'; renderPanel(); return; }
+    const body = { name, kind: form.kind, category: CATS[form.category] ? form.category : 'other', date: form.date,
+      cycle: form.kind === 'expires' ? 'none' : (CYCLES[form.cycle] ? form.cycle : 'none'), cost, note: form.note.trim(),
+      site, remind: REMIND[form.remind] ? form.remind : 'week', updatedAt: new Date().toISOString() };
+    if (editId) items = items.map(i => (i.id === editId ? { ...i, ...body } : i));
+    else items.push({ id: newId(), ...body });
+    formErr = '';
+    if (persist()) { form = blank(); editId = null; }
+    render();
+  } else if (e.target.dataset.renew) {
+    const id = e.target.dataset.renew, d = $('renew-date').value;
+    if (!validDate(d)) return;
+    renewing = null;
+    items = items.map(i => (i.id === id ? { ...i, date: d, updatedAt: new Date().toISOString() } : i));
+    persist(); render();
+  }
+});
+
+document.addEventListener('change', e => {
+  if (e.target.id === 'f-category' && !editId) {
+    readForm();
+    const [, kind, remind] = CATS[form.category];
+    form.kind = kind; form.remind = remind;
+    if (kind === 'expires') form.cycle = 'none'; else if (form.cycle === 'none') form.cycle = 'month';
+    renderPanel();
+  }
+  if (e.target.id === 'restore') {
+    const file = e.target.files[0]; e.target.value = '';
+    if (!file) return;
+    file.text().then(t => {
+      const data = JSON.parse(t);
+      const list = (Array.isArray(data) ? data : data.items || []).filter(i => i && i.id && i.name && validDate(i.date));
+      if (!list.length) throw new Error();
+      restorePending = list;
+      $('dataMsg').innerHTML = `Replace your ${items.length} items with ${list.length} from the backup? <button class="btn warn" data-act="restore-yes">Replace</button> <button class="btn link" data-act="restore-no">Cancel</button>`;
+    }).catch(() => msg('That file is not a Renewal Minder backup.'));
+  }
+});
+
+// Another tab changed the list.
+addEventListener('storage', e => { if (e.key === KEY) { items = load(); render(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && localToday() !== TODAY) render(); });
+new ResizeObserver(() => renderTrack(view())).observe($('track'));
+items = load();
+renderInstallTip();
+render();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>

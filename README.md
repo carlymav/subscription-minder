@@ -4,6 +4,16 @@ Track everything that **renews** (streaming, software, memberships, insurance, d
 
 It is one app that works as a **website** and installs on your **phone** as a Progressive Web App (PWA): no app store needed.
 
+## Lite version (`docs/`)
+
+`docs/` holds a standalone, no-server version for GitHub Pages: one HTML file plus an offline service worker.
+
+- **Your list stays on your device.** It's saved in the browser's storage and never sent anywhere.
+- **Reminders go through your phone's calendar.** Each item can be added to Apple or Google Calendar with alerts at the lead times you choose. "Add all to calendar" exports everything at once.
+- **Back up and restore** the list as a JSON file.
+
+To publish it: in the repo go to **Settings → Pages → Deploy from a branch**, then pick this branch and the `/docs` folder. On iPhone, open the site in Safari and use **Add to Home Screen** *before* adding items. A home-screen app keeps its own storage, separate from Safari's.
+
 ## Features
 
 - **Dashboard**: what needs attention, what's due in the next 30 days / 6 months / later. Monthly and yearly spend, split by currency. Filters and search.
