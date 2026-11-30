@@ -1,6 +1,6 @@
 // Offline support: network-first for the app files, falling back to the cached copy.
 // Your list is in localStorage, never in this cache and never sent anywhere.
-const CACHE = 'renewal-minder-v1';
+const CACHE = 'renewal-minder-v2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-180.png', './icons/icon-192.png'];
 
 self.addEventListener('install', e => {
