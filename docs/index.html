@@ -26,6 +26,7 @@ h1{font-weight:800;font-size:clamp(32px,5vw,46px);line-height:1.05;letter-spacin
 .fig .n{font-weight:800;font-size:26px;line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums}
 .fig .l{color:var(--muted);font-size:14px}
 .fig.alert .n{color:var(--red)}
+.fxnote{flex-basis:100%;color:var(--muted);font-size:13px;margin-top:-4px}
 .band{background:var(--sea);border-block:1px solid var(--seadeep)}
 .band .wrap{padding-block:18px 14px}
 .track{position:relative;height:var(--h,120px)}
@@ -113,7 +114,7 @@ footer .inline{margin:8px 0 12px}
 <footer class="wrap">
   <div id="installTip"></div>
   <h2>Your data</h2>
-  <p>Your list is stored <b>only in this browser on this device</b>. Nothing is sent anywhere. Logos are loaded from Google's favicon service using just the website name you enter.</p>
+  <p>Your list is stored <b>only in this browser on this device</b>. Nothing is sent anywhere. Logos are loaded from Google's favicon service using just the website name you enter. If you use currencies other than US dollars, the day's exchange rates are downloaded from a public rates service (Frankfurter, which uses European Central Bank data). Nothing about you or your list is sent.</p>
   <div class="inline">
     <button class="btn" data-act="ics-all">Add all to calendar</button>
     <button class="btn pri" data-act="backup">Save a copy to Files</button>
@@ -151,6 +152,9 @@ const QUICK = [
   { name: "Driver's licence", category: 'document', kind: 'expires', cycle: 'none', site: '', remind: 'months3' },
 ];
 const PER_MONTH = { week: 52 / 12, month: 1, quarter: 1 / 3, year: 1 / 12 };
+// Currencies the European Central Bank publishes daily rates for.
+const CURRENCIES = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'NZD', 'JPY', 'CHF', 'MXN', 'INR', 'CNY', 'HKD', 'SGD', 'KRW', 'SEK', 'NOK', 'DKK', 'ISK', 'PLN', 'CZK', 'HUF', 'RON', 'BGN', 'TRY', 'ILS', 'ZAR', 'BRL', 'THB', 'PHP', 'IDR', 'MYR'];
+const RATES_KEY = 'renewal-minder:rates', LASTCUR_KEY = 'renewal-minder:last-currency';
 
 let items = [], form = blank(), editId = null, confirmDel = null, renewing = null, formErr = '', restorePending = null;
 
@@ -191,7 +195,45 @@ function rel(n) {
   if (n < 730) return `in ${Math.round(n / 30.44)} months`;
   return `in ${(n / 365.25).toFixed(1)} years`;
 }
-const money = v => { try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(v); } catch { return '$' + v.toFixed(2); } };
+const money = (v, cur = 'USD') => { try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: cur }).format(v); } catch { return `${v.toFixed(2)} ${cur}`; } };
+const curOf = i => (CURRENCIES.includes(i.currency) ? i.currency : 'USD');
+
+// ---------- exchange rates (base USD; rates[c] = units of c per 1 USD) ----------
+let rates = null;
+try { const r = JSON.parse(localStorage.getItem(RATES_KEY) || 'null'); if (r && r.rates) rates = r; } catch {}
+function toUSD(amount, cur) {
+  if (cur === 'USD') return amount;
+  const r = rates?.rates?.[cur];
+  return r ? amount / r : null;
+}
+let ratesLoading = false, ratesTried = 0;
+async function refreshRates() {
+  if (ratesLoading || !items.some(i => i.cost && curOf(i) !== 'USD')) return;
+  if (rates && Date.now() - rates.fetched < 12 * 3600e3) return;
+  if (Date.now() - ratesTried < 60e3) return;
+  ratesLoading = true; ratesTried = Date.now();
+  const sources = [
+    ['https://api.frankfurter.dev/v1/latest?base=USD', j => ({ date: j.date, rates: j.rates }), 'the European Central Bank'],
+    ['https://open.er-api.com/v6/latest/USD', j => (j.result === 'success' ? { date: new Date(j.time_last_update_unix * 1000).toISOString().slice(0, 10), rates: j.rates } : null), 'ExchangeRate-API'],
+  ];
+  try {
+    for (const [url, parse, source] of sources) {
+      try {
+        const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+        if (!res.ok) continue;
+        const got = parse(await res.json());
+        if (!got?.rates) continue;
+        const clean = {};
+        for (const c of CURRENCIES) if (typeof got.rates[c] === 'number' && got.rates[c] > 0) clean[c] = got.rates[c];
+        if (!clean.EUR) continue;
+        rates = { date: validDate(got.date) ? got.date : TODAY, source, fetched: Date.now(), rates: clean };
+        try { localStorage.setItem(RATES_KEY, JSON.stringify(rates)); } catch {}
+        render();
+        return;
+      } catch { /* try the next source */ }
+    }
+  } finally { ratesLoading = false; }
+}
 const initials = s => (s || '?').split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase();
 function cleanSite(s) {
   s = String(s || '').trim().toLowerCase();
@@ -199,7 +241,8 @@ function cleanSite(s) {
   try { s = new URL(/^[a-z]+:\/\//.test(s) ? s : 'https://' + s).hostname; } catch { return ''; }
   return /^[a-z0-9.-]+\.[a-z]{2,}$/.test(s) ? s : '';
 }
-function blank() { return { name: '', category: 'subscription', kind: 'renews', date: '', cycle: 'month', cost: '', note: '', site: '', remind: 'week' }; }
+function lastCurrency() { try { const c = localStorage.getItem(LASTCUR_KEY); return CURRENCIES.includes(c) ? c : 'USD'; } catch { return 'USD'; } }
+function blank() { return { name: '', category: 'subscription', kind: 'renews', date: '', cycle: 'month', cost: '', currency: lastCurrency(), note: '', site: '', remind: 'week' }; }
 
 // ---------- storage (this device only) ----------
 function load() {
@@ -229,7 +272,7 @@ function fold(line) {
 function vevent(it) {
   const start = nextDate(it), ymd = s => s.replace(/-/g, '');
   const verb = it.kind === 'expires' ? 'expires' : rolls(it) ? 'renews' : 'is due';
-  const cost = it.cost ? ` (${money(it.cost)})` : '';
+  const cost = it.cost ? ` (${money(it.cost, curOf(it))})` : '';
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
   const lines = ['BEGIN:VEVENT', `UID:${it.id}@renewal-minder`, `DTSTAMP:${stamp}`,
     `DTSTART;VALUE=DATE:${ymd(start)}`, `DTEND;VALUE=DATE:${ymd(dstr(dnum(start) + 1))}`,
@@ -265,9 +308,12 @@ function csv(list) {
     if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; // stop spreadsheets treating text as formulas
     return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
   };
-  const head = ['Name', 'Type', 'Category', 'Next date', 'Date entered', 'Repeats', 'Cost (USD)', 'Calendar alerts', 'Website', 'Note'];
-  const rows = list.map(i => [i.name, i.kind === 'expires' ? 'Expires' : 'Renews', CATS[i.category]?.[0] || i.category, nextDate(i), i.date,
-    CYCLES[i.cycle] || '', i.cost ?? '', REMIND[i.remind]?.[0] || '', i.site || '', i.note || '']);
+  const head = ['Name', 'Type', 'Category', 'Next date', 'Date entered', 'Repeats', 'Cost', 'Currency', 'Cost in USD (approx.)', 'Calendar alerts', 'Website', 'Note'];
+  const rows = list.map(i => {
+    const usd = i.cost != null ? toUSD(i.cost, curOf(i)) : null;
+    return [i.name, i.kind === 'expires' ? 'Expires' : 'Renews', CATS[i.category]?.[0] || i.category, nextDate(i), i.date,
+      CYCLES[i.cycle] || '', i.cost ?? '', i.cost != null ? curOf(i) : '', usd != null ? usd.toFixed(2) : '', REMIND[i.remind]?.[0] || '', i.site || '', i.note || ''];
+  });
   return '\ufeff' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 function download(name, text, type) {
@@ -285,12 +331,20 @@ function view() {
 }
 
 function renderFigs(list) {
-  const monthly = list.reduce((s, i) => s + (rolls(i) && i.cost ? i.cost * PER_MONTH[i.cycle] : 0), 0);
+  let monthly = 0, missing = 0, foreign = false;
+  for (const i of list) {
+    if (!rolls(i) || !i.cost) continue;
+    if (curOf(i) !== 'USD') foreign = true;
+    const usd = toUSD(i.cost, curOf(i));
+    if (usd == null) missing++; else monthly += usd * PER_MONTH[i.cycle];
+  }
   const d30 = list.filter(i => i.left >= 0 && i.left <= 30).length;
   const over = list.filter(i => i.left < 0).length;
   const fig = (n, l, cls = '') => `<div class="fig ${cls}"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`;
   $('figs').innerHTML = fig(money(monthly), 'a month') + fig(money(monthly * 12), 'a year') + fig(d30, 'due in 30 days') +
-    (over ? fig(over, 'expired / overdue', 'alert') : fig(list.length, 'tracked'));
+    (over ? fig(over, 'expired / overdue', 'alert') : fig(list.length, 'tracked')) +
+    (missing ? `<div class="fxnote">Totals in USD. ${missing} item${missing === 1 ? ' isn\'t' : 's aren\'t'} counted yet: exchange rates need an internet connection once.</div>`
+      : foreign && rates ? `<div class="fxnote">Totals in USD, using rates from ${esc(rates.source)} on ${esc(fmt(rates.date, true))}.</div>` : '');
   const nxt = list.find(i => i.left >= 0);
   $('lede').textContent = nxt ? `Next up: ${nxt.name}, ${rel(nxt.left)}.` : 'Everything that renews or runs out, in date order.';
 }
@@ -337,7 +391,9 @@ function row(it) {
   const exp = it.kind === 'expires', auto = rolls(it);
   const cls = it.left < 0 ? 'over' : it.left <= 30 ? 'soon' : '';
   const verb = exp ? (it.left < 0 ? 'Expired' : 'Expires') : auto ? 'Renews' : (it.left < 0 ? 'Was due' : 'Due');
-  const meta = [CATS[it.category]?.[0], auto ? CYCLES[it.cycle] : '', it.cost ? money(it.cost) : '', it.note].filter(Boolean).join(' · ');
+  const usd = it.cost ? toUSD(it.cost, curOf(it)) : null;
+  const price = it.cost ? money(it.cost, curOf(it)) + (curOf(it) !== 'USD' && usd != null ? ` (≈ ${money(usd)})` : '') : '';
+  const meta = [CATS[it.category]?.[0], auto ? CYCLES[it.cycle] : '', price, it.note].filter(Boolean).join(' · ');
   const acts = renewing === it.id
     ? `<form class="inline" data-renew="${esc(it.id)}"><label style="display:flex;gap:6px;align-items:center">New date <input type="date" id="renew-date" value="${esc(dstr(dnum(it.next) + 365))}" required></label><button class="btn pri">Save</button><button type="button" class="btn link" data-act="cancel">Cancel</button></form>`
     : confirmDel === it.id
@@ -372,9 +428,9 @@ function renderPanel() {
         <label>${exp ? 'Expiry date' : 'Next date'}<input type="date" id="f-date" value="${esc(f.date)}"></label>
         <label>Category<select id="f-category">${Object.entries(CATS).map(([k, [l]]) => `<option value="${k}" ${f.category === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
       </div>
-      ${exp ? '' : `<div class="two">
+      ${exp ? '' : `<div style="display:grid;gap:12px">
         <label>Repeats<select id="f-cycle">${Object.entries(CYCLES).map(([k, l]) => `<option value="${k}" ${f.cycle === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
-        <label>Cost (USD)<input type="number" id="f-cost" min="0" step="0.01" inputmode="decimal" value="${esc(f.cost)}" placeholder="0.00"></label>
+        <label>Cost<span style="display:flex;gap:6px"><input type="number" id="f-cost" min="0" step="0.01" inputmode="decimal" value="${esc(f.cost)}" placeholder="0.00" style="flex:1 1 0"><select id="f-currency" aria-label="Currency" style="width:auto;flex:0 0 auto">${CURRENCIES.map(c => `<option ${curOf(f) === c ? 'selected' : ''}>${c}</option>`).join('')}</select></span></label>
       </div>`}
       <label>Calendar alerts<select id="f-remind">${Object.entries(REMIND).map(([k, [l]]) => `<option value="${k}" ${f.remind === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
       <label>Website <span style="font-weight:400">(optional, for the logo)</span><input id="f-site" value="${esc(f.site)}" placeholder="netflix.com" autocapitalize="off" autocorrect="off" inputmode="url"></label>
@@ -392,14 +448,14 @@ function renderInstallTip() {
     : '';
 }
 
-function render() { TODAY = localToday(); const list = view(); renderFigs(list); renderTrack(list); renderList(list); renderPanel(); }
+function render() { TODAY = localToday(); const list = view(); renderFigs(list); renderTrack(list); renderList(list); renderPanel(); refreshRates(); }
 
 function readForm() {
   const v = id => $(id)?.value;
   for (const [k, id] of [['name', 'f-name'], ['date', 'f-date'], ['category', 'f-category'], ['note', 'f-note'], ['site', 'f-site'], ['remind', 'f-remind']]) {
     if ($(id)) form[k] = v(id);
   }
-  if ($('f-cycle')) { form.cycle = v('f-cycle'); form.cost = v('f-cost'); }
+  if ($('f-cycle')) { form.cycle = v('f-cycle'); form.cost = v('f-cost'); form.currency = v('f-currency'); }
 }
 const msg = t => { $('dataMsg').textContent = t; setTimeout(() => { if ($('dataMsg').textContent === t) $('dataMsg').textContent = ''; }, 5000); };
 
@@ -436,7 +492,9 @@ document.addEventListener('submit', e => {
     if (form.site.trim() && !site) { formErr = 'Website should look like example.com.'; renderPanel(); return; }
     const body = { name, kind: form.kind, category: CATS[form.category] ? form.category : 'other', date: form.date,
       cycle: form.kind === 'expires' ? 'none' : (CYCLES[form.cycle] ? form.cycle : 'none'), cost, note: form.note.trim(),
+      currency: CURRENCIES.includes(form.currency) ? form.currency : 'USD',
       site, remind: REMIND[form.remind] ? form.remind : 'week', updatedAt: new Date().toISOString() };
+    if (cost !== null) { try { localStorage.setItem(LASTCUR_KEY, body.currency); } catch {} }
     if (editId) items = items.map(i => (i.id === editId ? { ...i, ...body } : i));
     else items.push({ id: newId(), ...body });
     formErr = '';
