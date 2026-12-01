@@ -29,10 +29,19 @@ h1{font-weight:800;font-size:clamp(32px,5vw,46px);line-height:1.05;letter-spacin
 .fxnote{flex-basis:100%;color:var(--muted);font-size:13px;margin-top:-4px}
 .band{background:var(--sea);border-block:1px solid var(--seadeep)}
 .band .wrap{padding-block:18px 14px}
-.track{position:relative;height:var(--h,120px)}
+.track{position:relative;height:var(--h,120px);touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.zoombar{display:flex;align-items:center;gap:10px;margin-bottom:6px;font-size:14px}
+.zoombar b{font-weight:800}
+.zoomhint{color:var(--muted);font-size:13px}
+.zoombtns{margin-left:auto;display:flex;gap:6px}
+.zb{width:36px;height:36px;border-radius:50%;border:1px solid var(--seadeep);background:var(--panel);color:var(--ink);font:800 20px/1 Overpass,sans-serif;cursor:pointer;padding:0}
+.zb:disabled{opacity:.4;cursor:default}
+.stop::before{content:'';position:absolute;inset:-8px}
+@keyframes flash{0%,60%{box-shadow:0 0 0 3px var(--route);background:var(--sea)}100%{box-shadow:0 0 0 3px transparent;background:transparent}}
+.row.flash{animation:flash 2.2s ease-out;border-radius:10px}
 .track .rail{position:absolute;left:0;right:0;bottom:28px;height:4px;background:var(--route);border-radius:2px;opacity:.85}
 .tick{position:absolute;bottom:0;font-size:13px;color:var(--muted);border-left:1px solid var(--seadeep);height:44px;padding-left:4px;display:flex;align-items:end;white-space:nowrap}
-.stop{position:absolute;width:30px;height:30px;margin-left:-15px;border-radius:50%;border:3px solid var(--route);background:var(--panel);color:var(--ink);font:800 11px/24px Overpass,sans-serif;text-align:center;cursor:pointer;padding:0}
+.stop{position:absolute;touch-action:pan-y;width:30px;height:30px;margin-left:-15px;border-radius:50%;border:3px solid var(--route);background:var(--panel);color:var(--ink);font:800 11px/24px Overpass,sans-serif;text-align:center;cursor:pointer;padding:0}
 .stop.exp{border-color:var(--brown);border-radius:6px}
 .stop.soon{background:var(--route);color:#fff}
 .stop.exp.soon{background:var(--brown)}
@@ -105,8 +114,10 @@ footer .inline{margin:8px 0 12px}
   <div class="figs" id="figs"></div>
 </header>
 
-<section class="band" aria-label="Next 12 months">
+<section class="band" aria-label="Timeline">
   <div class="wrap">
+    <div class="zoombar"><b id="spanLabel">Next 12 months</b><span class="zoomhint" id="zoomHint">Pinch to zoom</span>
+      <span class="zoombtns"><button class="zb" data-act="zoom" data-z="out" aria-label="Zoom out">&minus;</button><button class="zb" data-act="zoom" data-z="in" aria-label="Zoom in">+</button></span></div>
     <div class="track" id="track"></div>
     <div class="legend"><span><i></i>Renews</span><span><i class="e"></i>Expires</span><span>Filled = within 30 days</span><span id="overdueNote"></span></div>
   </div>
@@ -355,24 +366,82 @@ function renderFigs(list) {
   $('lede').textContent = nxt ? `Next up: ${nxt.name}, ${rel(nxt.left)}.` : 'Everything that renews or runs out, in date order.';
 }
 
-function renderTrack(list) {
-  const el = $('track'), W = el.clientWidth || 600, span = 365, ticks = [];
-  for (let k = 0; k <= 12; k++) {
-    const first = addMonths(TODAY.slice(0, 8) + '01', k, 1), off = days(TODAY, first);
-    const label = new Date(dnum(first) * 864e5).toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' });
-    if (off > 0 && off < span) ticks.push(`<div class="tick" style="left:${(off / span * 100).toFixed(2)}%">${W < 520 && k % 2 ? '' : esc(label)}</div>`);
+// ---------- timeline (pinch / buttons / ctrl+scroll to zoom) ----------
+const SPAN_KEY = 'renewal-minder:span', SPAN_MIN = 21, SPAN_MAX = 1830;
+let span = 365;
+try { const v = Number(localStorage.getItem(SPAN_KEY)); if (v >= SPAN_MIN && v <= SPAN_MAX) span = v; } catch {}
+function spanText(n) {
+  if (n <= 45) return `Next ${Math.round(n)} days`;
+  if (n <= 120) return `Next ${Math.round(n / 7)} weeks`;
+  if (n < 700) return `Next ${Math.round(n / 30.44)} months`;
+  const y = n / 365.25;
+  return `Next ${Math.abs(y - Math.round(y)) < 0.15 ? Math.round(y) : y.toFixed(1)} years`;
+}
+function trackTicks(W) {
+  const out = [], mon = (s, o) => new Date(dnum(s) * 864e5).toLocaleDateString(undefined, { timeZone: 'UTC', ...o });
+  const push = (date, label) => { const off = days(TODAY, date); if (off > 0 && off < span) out.push({ x: off / span * (W - 16) + 8, label }); };
+  if (span <= 75) {
+    for (let k = 1; k * 7 < span; k++) { const d = dstr(dnum(TODAY) + k * 7); push(d, mon(d, { day: 'numeric', month: 'short' })); }
+  } else if (span <= 1100) {
+    const step = span <= 450 ? 1 : 3;
+    for (let k = 0; k <= span / 28; k++) {
+      const first = addMonths(TODAY.slice(0, 8) + '01', k, 1), m = Number(first.slice(5, 7));
+      if ((m - 1) % step) continue;
+      push(first, m === 1 ? `${mon(first, { month: 'short' })} ’${first.slice(2, 4)}` : mon(first, { month: 'short' }));
+    }
+  } else {
+    for (let y = Number(TODAY.slice(0, 4)) + 1; y <= Number(TODAY.slice(0, 4)) + 6; y++) push(`${y}-01-01`, String(y));
   }
+  let lastLabel = -1e9;
+  return out.map(t => { const show = t.x - lastLabel >= 52; if (show) lastLabel = t.x; return `<div class="tick" style="left:${t.x.toFixed(1)}px">${show ? esc(t.label) : ''}</div>`; }).join('');
+}
+function renderTrack(list) {
+  const el = $('track'), W = el.clientWidth || 600;
   const lanes = [], stops = [];
   for (const it of list.filter(i => i.left >= 0 && i.left <= span)) {
     const x = it.left / span * (W - 16) + 8;
     let lane = lanes.findIndex(last => x - last >= 34);
     if (lane < 0) { lane = lanes.length; lanes.push(x); } else lanes[lane] = x;
-    stops.push(`<button class="stop ${it.kind === 'expires' ? 'exp' : ''} ${it.left <= 30 ? 'soon' : ''}" style="left:${x.toFixed(1)}px;bottom:${16 + lane * 36}px" data-act="jump" data-id="${esc(it.id)}" title="${esc(`${it.name}: ${fmt(it.next, true)} (${rel(it.left)})`)}" aria-label="${esc(`${it.name}, ${fmt(it.next, true)}`)}">${esc(initials(it.name))}</button>`);
+    stops.push(`<button class="stop ${it.kind === 'expires' ? 'exp' : ''} ${it.left <= 30 ? 'soon' : ''}" style="left:${x.toFixed(1)}px;bottom:${16 + lane * 36}px" data-act="jump" data-id="${esc(it.id)}" title="${esc(`${it.name}: ${fmt(it.next, true)} (${rel(it.left)})`)}" aria-label="${esc(`${it.name}, ${fmt(it.next, true)}. Show in list`)}">${esc(initials(it.name))}</button>`);
   }
+  const later = list.filter(i => i.left > span).length;
   el.style.setProperty('--h', `${Math.max(96, 70 + lanes.length * 36)}px`);
-  el.innerHTML = '<div class="rail"></div>' + ticks.join('') + stops.join('') + (stops.length ? '' : '<div class="today">Today</div>');
+  el.innerHTML = '<div class="rail"></div>' + trackTicks(W) + stops.join('') + (stops.length ? '' : '<div class="today">Today</div>');
+  $('zoomHint').textContent = later ? `+${later} later, pinch to see` : 'Pinch to zoom';
+  $('spanLabel').textContent = spanText(span);
+  document.querySelector('[data-z=in]').disabled = span <= SPAN_MIN;
+  document.querySelector('[data-z=out]').disabled = span >= SPAN_MAX;
   const over = list.filter(i => i.left < 0).length;
   $('overdueNote').textContent = over ? `${over} overdue, listed first below` : '';
+}
+let spanSaveTimer, trackFrame;
+function setSpan(v) {
+  const nv = Math.min(SPAN_MAX, Math.max(SPAN_MIN, v));
+  if (Math.abs(nv - span) < 0.5) return;
+  span = nv;
+  cancelAnimationFrame(trackFrame);
+  trackFrame = requestAnimationFrame(() => renderTrack(view()));
+  clearTimeout(spanSaveTimer);
+  spanSaveTimer = setTimeout(saveSpan, 400);
+}
+function saveSpan() { clearTimeout(spanSaveTimer); try { localStorage.setItem(SPAN_KEY, String(Math.round(span))); } catch {} }
+addEventListener('pagehide', saveSpan);
+{
+  const track = $('track');
+  let pinch = null;
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  track.addEventListener('touchstart', e => { if (e.touches.length === 2) { pinch = { d: dist(e.touches), span }; e.preventDefault(); } }, { passive: false });
+  track.addEventListener('touchmove', e => {
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    const d = dist(e.touches);
+    if (d > 10) setSpan(pinch.span * pinch.d / d); // fingers apart = zoom in (fewer days)
+  }, { passive: false });
+  track.addEventListener('touchend', e => { if (e.touches.length < 2) pinch = null; });
+  // Stop iOS Safari zooming the whole page while pinching the timeline.
+  for (const ev of ['gesturestart', 'gesturechange']) track.addEventListener(ev, e => e.preventDefault(), { passive: false });
+  // Trackpad pinch (reported as ctrl+wheel) or ctrl+scroll on a computer.
+  track.addEventListener('wheel', e => { if (e.ctrlKey) { e.preventDefault(); setSpan(span * Math.exp(e.deltaY * 0.01)); } }, { passive: false });
 }
 
 function badge(it) {
@@ -497,7 +566,8 @@ document.addEventListener('click', e => {
   else if (a === 'csv') saveFile(`renewal-minder-${TODAY}.csv`, csv(view()), 'text/csv');
   else if (a === 'restore-yes') { items = restorePending; restorePending = null; persist(); render(); $('dataMsg').textContent = `Restored ${items.length} items.`; }
   else if (a === 'restore-no') { restorePending = null; $('dataMsg').textContent = ''; }
-  else if (a === 'jump') { const r = $('row-' + id); r?.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (r) { r.style.background = 'var(--sea)'; setTimeout(() => { r.style.background = ''; }, 1400); } }
+  else if (a === 'jump') { const r = $('row-' + id); if (r) { r.scrollIntoView({ block: 'center' }); r.classList.remove('flash'); void r.offsetWidth; r.classList.add('flash'); } }
+  else if (a === 'zoom') setSpan(b.dataset.z === 'in' ? span / 1.6 : span * 1.6);
 });
 
 document.addEventListener('submit', e => {
