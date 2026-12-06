@@ -10,7 +10,8 @@ It is one app that works as a **website** and installs on your **phone** as a Pr
 
 - **Your list stays on your device.** It's saved in the browser's storage and never sent anywhere.
 - **Reminders go through your phone's calendar.** Each item can be added to Apple or Google Calendar with alerts at the lead times you choose. "Add all to calendar" exports everything at once.
-- **Back up and restore** the list as a JSON file.
+- **A Savings tab** for fixed-term savings accounts: bank, current amount, currency, rate (AER or net) and maturity date. It has a summary chart (totals by currency, and a maturity ladder) and its own timeline. Currencies are never added together; a separate, approximate USD-equivalent total is shown for comparison. Savings data never leaves the device: no logo lookups, and calendar events show only the bank name.
+- **Back up and restore** the list as a JSON file. Backups include savings accounts.
 
 To publish it: in the repo go to **Settings → Pages → Deploy from a branch**, then pick this branch and the `/docs` folder. On iPhone, open the site in Safari and use **Add to Home Screen** *before* adding items. A home-screen app keeps its own storage, separate from Safari's.
 

@@ -14,8 +14,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--panel:light-dark(#ffffff,#132831);--sea:light-dark(#bfe3ee,#133847);--seadeep:light-dark(#9fd2e2,#1b4a5c);--ink:light-dark(#13242e,#e7eff1);--muted:light-dark(#4d626e,#a3b8c1);--line:light-dark(#dcdfcd,#26434f);--brown:light-dark(#a8551b,#e8955a);--route:light-dark(#d6127e,#ff5aae);--red:light-dark(#c8102e,#ff7272);--amber:light-dark(#a35a00,#f5b041)}
+:root{color-scheme:light dark;--gold:light-dark(#c98712,#f0b845);--c1:light-dark(#257de0,#338ced);--c2:light-dark(#f47230,#e76624);--c3:light-dark(#00b894,#00a888);--c4:light-dark(#f2a600,#d28e05);--c5:light-dark(#ee7fac,#e24d8b);--c6:light-dark(#008a17,#0aac23);--c7:light-dark(#6a4ce2,#9887ef);--c8:light-dark(#ec4647,#eb6263);--c0:light-dark(#7d8a94,#8796a0);--bg:light-dark(#fbfbf2,#0d1c24);--panel:light-dark(#ffffff,#132831);--sea:light-dark(#bfe3ee,#133847);--seadeep:light-dark(#9fd2e2,#1b4a5c);--ink:light-dark(#13242e,#e7eff1);--muted:light-dark(#4d626e,#a3b8c1);--line:light-dark(#dcdfcd,#26434f);--brown:light-dark(#a8551b,#e8955a);--route:light-dark(#d6127e,#ff5aae);--red:light-dark(#c8102e,#ff7272);--amber:light-dark(#a35a00,#f5b041)}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,sans-serif;overflow-x:clip;margin:0;padding-bottom:env(safe-area-inset-bottom)}
 .wrap{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));max-width:1240px;margin:0 auto}
@@ -26,6 +27,32 @@ h1{font-weight:800;font-size:clamp(32px,5vw,46px);line-height:1.05;letter-spacin
 .fig .n{font-weight:800;font-size:26px;line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums}
 .fig .l{color:var(--muted);font-size:14px}
 .fig.alert .n{color:var(--red)}
+.tabs{display:flex;gap:4px;padding-top:calc(env(safe-area-inset-top,0px) + 12px)}
+.tabs button{font:800 16px Overpass,sans-serif;border:0;background:none;color:var(--muted);padding:8px 14px;border-radius:999px;cursor:pointer;min-height:40px}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.tabs+header.wrap,.tabs~header.wrap{padding-top:12px}
+.private{margin:6px 0 0;font-size:14px;font-weight:600;color:var(--muted)}
+.stop.sav{border-color:var(--gold);border-radius:50%}
+.stop.sav.soon{background:var(--gold);color:var(--ink)}
+.legend i.s{border-color:var(--gold)}
+.badge.sav{background:var(--gold);color:var(--ink);border-radius:50%}
+.chart{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:24px}
+.chart h2{margin:0 0 2px}
+.chart .find{color:var(--muted);font-size:15px;margin:0 0 12px}
+.chart h3{font-size:15px;font-weight:800;margin:18px 0 8px}
+.ckey{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--muted);margin-bottom:6px}
+.sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:0}
+.bars{display:grid;gap:2px}
+.bar{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr);gap:4px 12px;align-items:center;padding:6px 4px;border-radius:8px;cursor:pointer;background:none;border:0;font:inherit;color:inherit;text-align:left;width:100%}
+.bar:hover,.bar:focus-visible{background:var(--sea)}
+.bar .lab{font-size:14px;line-height:1.3;overflow-wrap:anywhere}
+.bar .lab small{display:block;color:var(--muted);font-size:13px}
+.bar .val{display:flex;align-items:center;gap:8px;min-width:0}
+.bar .fill{height:14px;border-radius:0 4px 4px 0;flex:0 0 auto;min-width:3px}
+.bar .num{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bar .num b{font-size:14px}
+.bar.past .lab{color:var(--red)}
+@media(max-width:600px){.bar{grid-template-columns:minmax(0,1fr)}.bar .val{flex-wrap:wrap}}
 .fxnote{flex-basis:100%;color:var(--muted);font-size:13px;margin-top:-4px}
 .band{background:var(--sea);border-block:1px solid var(--seadeep)}
 .band .wrap{padding-block:18px 14px}
@@ -109,7 +136,11 @@ footer .inline{margin:8px 0 12px}
 </style>
 </head>
 <body>
-<header class="wrap">
+<nav class="tabs wrap" role="tablist" aria-label="Sections">
+  <button role="tab" id="tab-renewals" data-act="tab" data-tab="renewals" aria-selected="true">Renewals</button>
+  <button role="tab" id="tab-savings" data-act="tab" data-tab="savings" aria-selected="false">Savings</button>
+</nav>
+<header class="wrap" id="hdr-renewals">
   <div>
     <h1>Renewals &amp; expiries</h1>
     <p class="lede" id="lede">Everything that renews or runs out, in date order.</p>
@@ -117,27 +148,40 @@ footer .inline{margin:8px 0 12px}
   </div>
   <div class="figs" id="figs"></div>
 </header>
+<header class="wrap" id="hdr-savings" hidden>
+  <div>
+    <h1>Fixed-term savings</h1>
+    <p class="lede" id="slede">When each fixed-term account matures.</p>
+    <p class="private">Stored only on this device. Never sent anywhere.</p>
+    <p style="margin:12px 0 0"><button class="btn" data-act="backup">Save a copy to Files</button></p>
+  </div>
+  <div class="figs" id="sfigs"></div>
+</header>
 
 <section class="band" aria-label="Timeline">
   <div class="wrap">
     <div class="zoombar"><span class="zoomtitle"><b id="spanLabel">Next 12 months</b><span class="zoomhint" id="zoomHint">Drag or pinch</span></span>
       <span class="zoombtns"><button class="btn sm" data-act="today" id="todayBtn" hidden>Today</button><button class="zb" data-act="zoom" data-z="out" aria-label="Zoom out">&minus;</button><button class="zb" data-act="zoom" data-z="in" aria-label="Zoom in">+</button></span></div>
     <div class="track" id="track"></div>
-    <div class="legend"><span><i></i>Renews</span><span><i class="e"></i>Expires</span><span>Filled = within 30 days</span><span id="overdueNote"></span></div>
+    <div class="legend" id="legend"></div>
   </div>
 </section>
 
-<main class="wrap">
+<main class="wrap" id="main-renewals">
   <section id="list" aria-live="polite"></section>
   <aside id="panel"></aside>
+</main>
+<main class="wrap" id="main-savings" hidden>
+  <section><div id="schart"></div><div id="slist" aria-live="polite"></div></section>
+  <aside id="spanel"></aside>
 </main>
 
 <footer class="wrap">
   <div id="installTip"></div>
   <h2>Your data</h2>
-  <p>Your list is stored <b>only in this browser on this device</b>. Nothing is sent anywhere. Logos are loaded from Google's favicon service using just the website name you enter. If you use currencies other than US dollars, the day's exchange rates are downloaded from a public rates service (Frankfurter, which uses European Central Bank data). Nothing about you or your list is sent.</p>
+  <p>Your list is stored <b>only in this browser on this device</b>. Nothing is sent anywhere. Logos are loaded from Google's favicon service using just the website name you enter. If you use currencies other than US dollars, the day's exchange rates are downloaded from a public rates service (Frankfurter, which uses European Central Bank data). Nothing about you or your list is sent. Your <b>savings accounts</b> never leave this device either: bank logos aren't looked up, and calendar events for them show only the bank name, never the amount.</p>
   <div class="inline">
-    <button class="btn" data-act="ics-all">Add all to calendar</button>
+    <button class="btn" data-act="ics-all" id="icsAllBtn">Add all to calendar</button>
     <button class="btn pri" data-act="backup">Save a copy to Files</button>
     <button class="btn" data-act="csv">Save as spreadsheet (CSV)</button>
     <label class="btn" style="display:inline-flex;font-size:14px;color:var(--ink)">Restore backup<input type="file" id="restore" accept="application/json,.json" hidden></label>
@@ -177,6 +221,8 @@ const PER_MONTH = { week: 52 / 12, month: 1, quarter: 1 / 3, year: 1 / 12 };
 const CURRENCIES = ['USD', 'AUD', 'BGN', 'BRL', 'CAD', 'CHF', 'CNY', 'CZK', 'DKK', 'EUR', 'GBP', 'HKD', 'HUF', 'IDR', 'ILS', 'INR', 'ISK', 'JPY', 'KRW', 'MXN', 'MYR', 'NOK', 'NZD', 'PHP', 'PLN', 'RON', 'SEK', 'SGD', 'THB', 'TRY', 'ZAR'];
 const RATES_KEY = 'renewal-minder:rates', LASTCUR_KEY = 'renewal-minder:last-currency';
 
+const SKEY = 'renewal-minder:savings:v1', TAB_KEY = 'renewal-minder:tab';
+let savings = [], sform = null, sEditId = null, sConfirmDel = null, sPanelOpen = false, sFormErr = '', tab = 'renewals';
 let items = [], form = blank(), editId = null, confirmDel = null, renewing = null, formErr = '', restorePending = null;
 
 const $ = id => document.getElementById(id);
@@ -229,7 +275,7 @@ function toUSD(amount, cur) {
 }
 let ratesLoading = false, ratesTried = 0;
 async function refreshRates() {
-  if (ratesLoading || !items.some(i => i.cost && curOf(i) !== 'USD')) return;
+  if (ratesLoading || !(items.some(i => i.cost && curOf(i) !== 'USD') || savings.some(x => curOf(x) !== 'USD'))) return;
   if (rates && Date.now() - rates.fetched < 12 * 3600e3) return;
   if (Date.now() - ratesTried < 60e3) return;
   ratesLoading = true; ratesTried = Date.now();
@@ -272,6 +318,27 @@ function load() {
     return Array.isArray(raw) ? raw.filter(i => i && i.id && i.name && validDate(i.date)) : [];
   } catch { return []; }
 }
+const validSaving = x => x && x.id && typeof x.bank === 'string' && x.bank && validDate(x.date) && typeof x.amount === 'number' && isFinite(x.amount);
+function loadSavings() {
+  try { const raw = JSON.parse(localStorage.getItem(SKEY) || '[]'); return Array.isArray(raw) ? raw.filter(validSaving) : []; }
+  catch { return []; }
+}
+function persistSavings() {
+  try { localStorage.setItem(SKEY, JSON.stringify(savings)); return true; }
+  catch { sFormErr = 'This browser would not save. Private browsing mode can block storage.'; return false; }
+}
+function sblank() { return { bank: '', label: '', amount: '', currency: lastCurrency(), rate: '', rateType: 'AER', date: '', remind: 'month', note: '' }; }
+const sName = x => (x.label ? `${x.bank} \u00b7 ${x.label}` : x.bank);
+function sview() {
+  return savings.map(x => ({ ...x, name: sName(x), kind: 'savings', next: x.date, left: days(TODAY, x.date) }))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+}
+const trackList = () => (tab === 'savings' ? sview() : view());
+// Fixed colour per currency, so a currency never changes colour when others are added.
+const CUR_COLOR = { USD: 'var(--c1)', GBP: 'var(--c2)', EUR: 'var(--c3)', CAD: 'var(--c4)', AUD: 'var(--c5)', CHF: 'var(--c6)', JPY: 'var(--c7)', BRL: 'var(--c8)' };
+const curColor = c => CUR_COLOR[c] || 'var(--c0)';
+const money0 = (v, cur = 'USD') => { try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, maximumFractionDigits: Math.abs(v) >= 1000 ? 0 : 2 }).format(v); } catch { return `${Math.round(v)} ${cur}`; } };
+const rateText = x => (x.rate != null && x.rate !== '' ? `${Number(x.rate).toFixed(2)}% ${x.rateType === 'net' ? 'net' : 'AER'}` : '');
 function persist() {
   try { localStorage.setItem(KEY, JSON.stringify(items)); return true; }
   catch { formErr = 'This browser would not save. Private browsing mode can block storage.'; return false; }
@@ -292,7 +359,7 @@ function fold(line) {
 }
 function vevent(it) {
   const start = nextDate(it), ymd = s => s.replace(/-/g, '');
-  const verb = it.kind === 'expires' ? 'expires' : rolls(it) ? 'renews' : 'is due';
+  const verb = it.kind === 'savings' ? 'matures' : it.kind === 'expires' ? 'expires' : rolls(it) ? 'renews' : 'is due';
   const cost = it.cost ? ` (${money(it.cost, curOf(it))})` : '';
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
   const lines = ['BEGIN:VEVENT', `UID:${it.id}@renewal-minder`, `DTSTAMP:${stamp}`,
@@ -413,7 +480,7 @@ function renderTrack(list) {
     const x = xOf(it.left, W);
     let lane = lanes.findIndex(last => x - last >= 34);
     if (lane < 0) { lane = lanes.length; lanes.push(x); } else lanes[lane] = x;
-    stops.push(`<button class="stop ${it.kind === 'expires' ? 'exp' : ''} ${it.left <= 30 ? 'soon' : ''}" style="left:${x.toFixed(1)}px;bottom:${16 + lane * 36}px" data-act="jump" data-id="${esc(it.id)}" title="${esc(`${it.name}: ${fmt(it.next, true)} (${rel(it.left)})`)}" aria-label="${esc(`${it.name}, ${fmt(it.next, true)}. Show in list`)}">${esc(initials(it.name))}</button>`);
+    stops.push(`<button class="stop ${it.kind === 'expires' ? 'exp' : it.kind === 'savings' ? 'sav' : ''} ${it.left <= 30 ? 'soon' : ''}" style="left:${x.toFixed(1)}px;bottom:${16 + lane * 36}px" data-act="jump" data-id="${esc(it.id)}" title="${esc(`${it.name}: ${fmt(it.next, true)} (${rel(it.left)})`)}" aria-label="${esc(`${it.name}, ${fmt(it.next, true)}. Show in list`)}">${esc(initials(it.kind === 'savings' ? it.bank : it.name))}</button>`);
   }
   const later = list.filter(i => i.left > startOff + span).length;
   const earlier = list.filter(i => i.left >= 0 && i.left < startOff).length;
@@ -431,10 +498,10 @@ function renderTrack(list) {
   document.querySelector('[data-z=in]').disabled = span <= SPAN_MIN;
   document.querySelector('[data-z=out]').disabled = span >= SPAN_MAX;
   const over = list.filter(i => i.left < 0).length;
-  $('overdueNote').textContent = over ? `${over} overdue, listed first below` : '';
+  $('overdueNote').textContent = over ? `${over} ${tab === 'savings' ? 'matured' : 'overdue'}, listed first below` : '';
 }
 let spanSaveTimer, trackFrame, gestureActive = false, trackMinH = 96;
-function redrawTrack() { cancelAnimationFrame(trackFrame); trackFrame = requestAnimationFrame(() => renderTrack(view())); }
+function redrawTrack() { cancelAnimationFrame(trackFrame); trackFrame = requestAnimationFrame(() => renderTrack(trackList())); }
 // Zoom to `v` days, keeping the day at fraction `f` across the track where it is.
 function setSpan(v, f = atToday() ? 0 : 0.5) {
   const nv = Math.min(SPAN_MAX, Math.max(SPAN_MIN, v));
@@ -596,7 +663,159 @@ function renderInstallTip() {
     : '';
 }
 
-function render() { TODAY = localToday(); const list = view(); renderFigs(list); renderTrack(list); renderList(list); renderPanel(); refreshRates(); }
+
+// ---------- savings tab ----------
+function savingsTotals(list) {
+  const by = {};
+  for (const x of list) by[curOf(x)] = (by[curOf(x)] || 0) + x.amount; // only ever summed within one currency
+  const curs = Object.keys(by).sort((a, b) => (toUSD(by[b], b) ?? -1) - (toUSD(by[a], a) ?? -1) || a.localeCompare(b));
+  let usd = 0; const noRate = [];
+  for (const c of curs) { const u = toUSD(by[c], c); if (u == null) noRate.push(c); else usd += u; }
+  return { by, curs, usd, noRate };
+}
+function fxLine(noRate) {
+  if (noRate.length) return `USD equivalent leaves out ${noRate.join(', ')}: exchange rates need an internet connection once.`;
+  return rates ? `USD equivalent uses ${rates.source} rates from ${fmt(rates.date, true)}. It's an estimate for comparison only.` : '';
+}
+function renderSavingsFigs(list) {
+  const fig = (n, l, cls = '') => `<div class="fig ${cls}"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`;
+  const { by, curs, usd, noRate } = savingsTotals(list);
+  const foreign = curs.some(c => c !== 'USD');
+  const next = list.find(x => x.left >= 0), matured = list.filter(x => x.left < 0).length;
+  $('sfigs').innerHTML = curs.map(c => fig(money0(by[c], c), `in ${c}`)).join('') +
+    (foreign && usd ? fig(`≈ ${money0(usd)}`, curs.length > 1 ? 'USD equivalent, all currencies' : 'USD equivalent') : '') +
+    (matured ? fig(matured, 'matured', 'alert') : '') +
+    (foreign ? `<div class="fxnote">Each currency is totalled on its own. ${esc(fxLine(noRate))}</div>` : '');
+  $('slede').textContent = list.length
+    ? `${list.length} account${list.length === 1 ? '' : 's'}${next ? `. Next to mature: ${next.name}, ${rel(next.left)}.` : '.'}`
+    : 'When each fixed-term account matures.';
+}
+function renderSavingsChart(list) {
+  const el = $('schart');
+  if (!list.length) { el.innerHTML = ''; return; }
+  const { by, curs, usd, noRate } = savingsTotals(list);
+  const key = curs.length > 1 ? `<div class="ckey">${curs.map(c => `<span><i class="sw" style="background:${curColor(c)}"></i>${esc(c)}</span>`).join('')}</div>` : '';
+  // By currency: native totals; bar length and share use the USD equivalent so currencies can be compared.
+  const maxC = Math.max(...curs.map(c => toUSD(by[c], c) ?? 0), 0);
+  const byCur = curs.map(c => {
+    const u = toUSD(by[c], c), pct = u != null && usd ? Math.round(u / usd * 100) : null;
+    const w = u != null && maxC ? Math.max(1, u / maxC * 100) : 0;
+    const tip = `${c}: ${money(by[c], c)}${c !== 'USD' && u != null ? ` (about ${money0(u)})` : ''}`;
+    return `<div class="bar" style="cursor:default" title="${esc(tip)}"><div class="lab"><b>${esc(c)}</b><small>${list.filter(x => curOf(x) === c).length} account${list.filter(x => curOf(x) === c).length === 1 ? '' : 's'}</small></div>
+      <div class="val">${w ? `<span class="fill" style="width:calc(${(w * 0.62).toFixed(1)}%);background:${curColor(c)}"></span>` : ''}<span class="num"><b>${esc(money0(by[c], c))}</b>${c !== 'USD' ? (u != null ? ` ≈ ${esc(money0(u))}` : ' · no rate yet') : ''}${pct != null && curs.length > 1 ? ` · ${pct}%` : ''}</span></div></div>`;
+  }).join('');
+  // Maturity ladder: one bar per account, in date order, on one USD-equivalent scale.
+  const maxA = Math.max(...list.map(x => toUSD(x.amount, curOf(x)) ?? 0), 0);
+  const ladder = list.map(x => {
+    const u = toUSD(x.amount, curOf(x)), w = u != null && maxA ? Math.max(1, u / maxA * 100) : 0;
+    const when = x.left < 0 ? `Matured ${fmt(x.date, true)}` : `${fmt(x.date, x.left > 300)} · ${rel(x.left)}`;
+    return `<button class="bar ${x.left < 0 ? 'past' : ''}" data-act="jump" data-id="${esc(x.id)}" title="${esc(`${x.name}: ${money(x.amount, curOf(x))}, ${when}`)}">
+      <span class="lab">${esc(x.name)}<small>${esc(when)}</small></span>
+      <span class="val">${w ? `<span class="fill" style="width:calc(${(w * 0.55).toFixed(1)}%);background:${curColor(curOf(x))}"></span>` : ''}<span class="num"><b>${esc(money0(x.amount, curOf(x)))}</b>${curOf(x) !== 'USD' && u != null ? ` ≈ ${esc(money0(u))}` : ''}${rateText(x) ? ` · ${esc(rateText(x))}` : ''}</span></span></button>`;
+  }).join('');
+  // Headline finding: what matures in the next 90 days, per currency (never added across currencies).
+  const soon = list.filter(x => x.left >= 0 && x.left <= 90), soonBy = {};
+  for (const x of soon) soonBy[curOf(x)] = (soonBy[curOf(x)] || 0) + x.amount;
+  const soonText = Object.keys(soonBy).map(c => money0(soonBy[c], c));
+  const find = soon.length
+    ? `${soonText.length > 1 ? soonText.slice(0, -1).join(', ') + ' and ' + soonText.slice(-1) : soonText[0]} ${soon.length === 1 ? 'matures' : 'mature'} in the next 90 days.`
+    : (list.some(x => x.left >= 0) ? 'Nothing matures in the next 90 days.' : 'Every account has matured. Update or remove them below.');
+  el.innerHTML = `<section class="chart" aria-label="Savings summary"><h2>Summary</h2><p class="find">${esc(find)}</p>${key}
+    <h3>By currency</h3><div class="bars">${byCur}</div>
+    <h3>Maturity ladder</h3><div class="bars">${ladder}</div>
+    ${curs.some(c => c !== 'USD') ? `<p class="fxnote" style="margin-top:10px">Bars are drawn to scale using USD equivalents. ${esc(fxLine(noRate))}</p>` : ''}</section>`;
+}
+function srow(x) {
+  const u = toUSD(x.amount, curOf(x));
+  const amt = money(x.amount, curOf(x)) + (curOf(x) !== 'USD' && u != null ? ` (≈ ${money0(u)})` : '');
+  const meta = [amt, rateText(x), x.note].filter(Boolean).join(' · ');
+  const cls = x.left < 0 ? 'over' : x.left <= 30 ? 'soon' : '';
+  const acts = sConfirmDel === x.id
+    ? `<span class="err">Delete ${esc(x.name)}?</span><button class="btn warn" data-act="s-del-yes" data-id="${esc(x.id)}">Yes, delete</button><button class="btn link" data-act="s-cancel">Keep</button>`
+    : `<button class="btn sm" data-act="s-edit" data-id="${esc(x.id)}">${x.left < 0 ? 'Update' : 'Edit'}</button><button class="btn sm warn" data-act="s-del" data-id="${esc(x.id)}">Delete</button>${x.remind !== 'none' ? `<button class="btn link" data-act="s-ics" data-id="${esc(x.id)}">Add to calendar</button>` : ''}`;
+  return `<div class="row" id="row-${esc(x.id)}"><div class="badge sav" aria-hidden="true">${esc(initials(x.bank))}</div>
+    <div class="tap" data-act="s-edit" data-id="${esc(x.id)}" title="Edit"><div class="nm">${esc(x.name)}</div><div class="meta">${esc(meta)}</div></div>
+    <div class="when"><b class="${cls}">${esc(rel(x.left))}</b><span>${x.left < 0 ? 'Matured' : 'Matures'} ${esc(fmt(x.date, Math.abs(x.left) > 300))}</span></div>
+    <div class="acts">${acts}</div></div>`;
+}
+function renderSavingsList(list) {
+  const el = $('slist');
+  if (!list.length) { el.innerHTML = `<h2>No accounts yet</h2><p class="empty" style="padding-top:0">Add a fixed-term account with the form${narrow() ? ' above' : ' on the right'}. It stays on this device only.</p>`; return; }
+  const groups = [
+    ['Matured', list.filter(x => x.left < 0)],
+    ['Next 30 days', list.filter(x => x.left >= 0 && x.left <= 30)],
+    ['Next 3 months', list.filter(x => x.left > 30 && x.left <= 92)],
+    ['Later', list.filter(x => x.left > 92)],
+  ].filter(g => g[1].length);
+  el.innerHTML = groups.map(([t, g]) => `<h2>${esc(t)}<small>${g.length}</small></h2>${g.map(srow).join('')}`).join('');
+}
+function renderSavingsPanel() {
+  const panel = $('spanel');
+  if (narrow() && !sPanelOpen && !sEditId) {
+    panel.className = 'closed';
+    panel.innerHTML = '<button class="btn pri" data-act="s-open-panel">+ Add savings account</button>';
+    return;
+  }
+  panel.className = '';
+  const f = sform || (sform = sblank());
+  panel.innerHTML = `<h2>${sEditId ? 'Edit account' : 'Add savings account'}</h2>
+    <form id="savings-form" novalidate>
+      <label>Bank or financial institution<input id="s-bank" value="${esc(f.bank)}" maxlength="80" autocomplete="off" placeholder="e.g. Marcus, Nationwide"></label>
+      <label>Nickname <span style="font-weight:400">(optional)</span><input id="s-label" value="${esc(f.label)}" maxlength="60" autocomplete="off" placeholder="e.g. 1-year fixed bond"></label>
+      <label>Current amount<span style="display:flex;gap:6px"><input type="number" id="s-amount" min="0" step="0.01" inputmode="decimal" value="${esc(f.amount)}" placeholder="0.00" style="flex:1 1 0"><select id="s-currency" aria-label="Currency" style="width:auto;flex:0 0 auto">${CURRENCIES.map(c => `<option ${curOf(f) === c ? 'selected' : ''}>${c}</option>`).join('')}</select></span></label>
+      <label>Interest rate (%)<span style="display:flex;gap:6px"><input type="number" id="s-rate" min="0" max="100" step="0.01" inputmode="decimal" value="${esc(f.rate)}" placeholder="4.50" style="flex:1 1 0">
+        <span class="seg" role="group" aria-label="Rate type" style="flex:0 0 auto"><button type="button" class="${f.rateType !== 'net' ? 'on' : ''}" data-act="s-ratetype" data-k="AER">AER</button><button type="button" class="${f.rateType === 'net' ? 'on' : ''}" data-act="s-ratetype" data-k="net">Net</button></span></span></label>
+      <label>Maturity date<input type="date" id="s-date" value="${esc(f.date)}"></label>
+      <label>Calendar alerts<select id="s-remind">${Object.entries(REMIND).map(([k, [l]]) => `<option value="${k}" ${f.remind === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      <label>Note<textarea id="s-note" maxlength="500" placeholder="What to do at maturity, notice period…">${esc(f.note)}</textarea></label>
+      ${sFormErr ? `<div class="err">${esc(sFormErr)}</div>` : ''}
+      <div class="inline"><button class="btn pri">${sEditId ? 'Save changes' : 'Add account'}</button>${sEditId || narrow() ? '<button type="button" class="btn link" data-act="s-cancel-edit">Cancel</button>' : ''}${sEditId ? (sConfirmDel === sEditId
+        ? `<span style="flex-basis:100%;height:0"></span><span class="err">Delete ${esc(sName(f))}?</span><button type="button" class="btn warn" data-act="s-del-yes" data-id="${esc(sEditId)}">Yes, delete</button><button type="button" class="btn link" data-act="s-cancel-del-form">Keep</button>`
+        : `<button type="button" class="btn link warn" data-act="s-del-form" style="margin-left:auto">Delete</button>`) : ''}</div>
+    </form>`;
+}
+function readSavingsForm() {
+  const f = sform || (sform = sblank());
+  for (const [k, id] of [['bank', 's-bank'], ['label', 's-label'], ['amount', 's-amount'], ['currency', 's-currency'], ['rate', 's-rate'], ['date', 's-date'], ['remind', 's-remind'], ['note', 's-note']]) {
+    if ($(id)) f[k] = $(id).value;
+  }
+}
+function savingsCsv(list) {
+  const cell = v => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const head = ['Bank', 'Nickname', 'Amount', 'Currency', 'Amount in USD (approx.)', 'Rate (%)', 'Rate type', 'Matures', 'Days left', 'Note'];
+  const rows = list.map(x => { const u = toUSD(x.amount, curOf(x)); return [x.bank, x.label || '', x.amount, curOf(x), u != null ? u.toFixed(2) : '', x.rate ?? '', x.rate != null ? (x.rateType === 'net' ? 'Net' : 'AER') : '', x.date, x.left, x.note || '']; });
+  return '﻿' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+const savingsIcsItem = x => ({ id: x.id, name: `Fixed-term savings: ${x.bank}`, kind: 'savings', date: x.date, cycle: 'none', remind: x.remind });
+function legendHtml() {
+  return (tab === 'savings'
+    ? '<span><i class="s"></i>Matures</span>'
+    : '<span><i></i>Renews</span><span><i class="e"></i>Expires</span>') + '<span>Filled = within 30 days</span><span id="overdueNote"></span>';
+}
+function applyTab() {
+  const sv = tab === 'savings';
+  $('hdr-renewals').hidden = sv; $('main-renewals').hidden = sv;
+  $('hdr-savings').hidden = !sv; $('main-savings').hidden = !sv;
+  $('tab-renewals').setAttribute('aria-selected', String(!sv));
+  $('tab-savings').setAttribute('aria-selected', String(sv));
+  $('legend').innerHTML = legendHtml();
+}
+function setTab(t, fromHash) {
+  tab = t === 'savings' ? 'savings' : 'renewals';
+  try { localStorage.setItem(TAB_KEY, tab); } catch {}
+  if (!fromHash) history.replaceState(null, '', tab === 'savings' ? '#savings' : location.pathname + location.search);
+  startOff = 0;
+  render();
+}
+
+function render() {
+  TODAY = localToday();
+  applyTab();
+  if (tab === 'savings') { const sl = sview(); renderSavingsFigs(sl); renderSavingsChart(sl); renderSavingsList(sl); renderSavingsPanel(); }
+  else { const list = view(); renderFigs(list); renderList(list); renderPanel(); }
+  renderTrack(trackList());
+  refreshRates();
+}
 
 function readForm() {
   const v = id => $(id)?.value;
@@ -622,10 +841,28 @@ document.addEventListener('click', e => {
   else if (a === 'cancel') { confirmDel = renewing = null; renderList(view()); }
   else if (a === 'del-yes') { confirmDel = null; items = items.filter(i => i.id !== id); if (editId === id) { editId = null; form = blank(); panelOpen = false; } persist(); render(); }
   else if (a === 'ics' && it) download(`${slug(it.name)}.ics`, ics([it]), 'text/calendar');
-  else if (a === 'ics-all') { const list = items.filter(i => i.remind !== 'none'); if (list.length) download('renewal-minder.ics', ics(list), 'text/calendar'); else msg('Nothing with calendar alerts yet.'); }
-  else if (a === 'backup') saveFile(`renewal-minder-backup-${TODAY}.json`, JSON.stringify({ app: 'renewal-minder', version: 1, exported: TODAY, items }, null, 2), 'application/json');
-  else if (a === 'csv') saveFile(`renewal-minder-${TODAY}.csv`, csv(view()), 'text/csv');
-  else if (a === 'restore-yes') { items = restorePending; restorePending = null; persist(); render(); $('dataMsg').textContent = `Restored ${items.length} items.`; }
+  else if (a === 'ics-all') {
+    const list = tab === 'savings' ? savings.filter(x => x.remind !== 'none').map(savingsIcsItem) : items.filter(i => i.remind !== 'none');
+    if (list.length) download(tab === 'savings' ? 'savings-maturities.ics' : 'renewal-minder.ics', ics(list), 'text/calendar'); else msg('Nothing with calendar alerts yet.');
+  }
+  else if (a === 'backup') saveFile(`renewal-minder-backup-${TODAY}.json`, JSON.stringify({ app: 'renewal-minder', version: 2, exported: TODAY, items, savings }, null, 2), 'application/json');
+  else if (a === 'csv') saveFile(tab === 'savings' ? `savings-${TODAY}.csv` : `renewal-minder-${TODAY}.csv`, tab === 'savings' ? savingsCsv(sview()) : csv(view()), 'text/csv');
+  else if (a === 'restore-yes') {
+    items = restorePending.items; if (restorePending.savings) { savings = restorePending.savings; persistSavings(); }
+    const n = restorePending; restorePending = null; persist(); render();
+    $('dataMsg').textContent = `Restored ${n.items.length} items${n.savings ? ` and ${n.savings.length} savings accounts` : ''}.`;
+  }
+  else if (a === 'tab') setTab(b.dataset.tab);
+  else if (a === 's-open-panel') { sPanelOpen = true; renderSavingsPanel(); $('s-bank').focus(); }
+  else if (a === 's-cancel-edit') { sform = sblank(); sEditId = null; sPanelOpen = false; sFormErr = ''; sConfirmDel = null; renderSavingsPanel(); }
+  else if (a === 's-edit') { const x = savings.find(v => v.id === id); if (x) { sform = { ...sblank(), ...x, amount: x.amount, rate: x.rate ?? '' }; sEditId = id; sPanelOpen = true; sFormErr = ''; sConfirmDel = null; renderSavingsList(sview()); renderSavingsPanel(); $('spanel').scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
+  else if (a === 's-del') { sConfirmDel = id; renderSavingsList(sview()); }
+  else if (a === 's-cancel') { sConfirmDel = null; renderSavingsList(sview()); }
+  else if (a === 's-del-form') { sConfirmDel = sEditId; renderSavingsPanel(); }
+  else if (a === 's-cancel-del-form') { sConfirmDel = null; renderSavingsPanel(); }
+  else if (a === 's-del-yes') { sConfirmDel = null; savings = savings.filter(v => v.id !== id); if (sEditId === id) { sEditId = null; sform = sblank(); sPanelOpen = false; } persistSavings(); render(); }
+  else if (a === 's-ratetype') { readSavingsForm(); sform.rateType = b.dataset.k === 'net' ? 'net' : 'AER'; renderSavingsPanel(); }
+  else if (a === 's-ics') { const x = savings.find(v => v.id === id); if (x) download(`${slug(x.bank)}-maturity.ics`, ics([savingsIcsItem(x)]), 'text/calendar'); }
   else if (a === 'restore-no') { restorePending = null; $('dataMsg').textContent = ''; }
   else if (a === 'jump') { const r = $('row-' + id); if (r) { r.scrollIntoView({ block: 'center' }); r.classList.remove('flash'); void r.offsetWidth; r.classList.add('flash'); } }
   else if (a === 'zoom') setSpan(b.dataset.z === 'in' ? span / 1.6 : span * 1.6);
@@ -653,6 +890,23 @@ document.addEventListener('submit', e => {
     formErr = '';
     if (persist()) { form = blank(); editId = null; panelOpen = false; }
     render();
+  } else if (e.target.id === 'savings-form') {
+    readSavingsForm();
+    const f = sform, bank = f.bank.trim();
+    if (!bank) { sFormErr = 'Enter the bank or financial institution.'; renderSavingsPanel(); return; }
+    const amount = Math.round(Number(f.amount) * 100) / 100;
+    if (f.amount === '' || !(amount >= 0) || amount > 1e12) { sFormErr = 'Enter the current amount.'; renderSavingsPanel(); return; }
+    const rate = f.rate === '' ? null : Math.round(Number(f.rate) * 1000) / 1000;
+    if (rate !== null && !(rate >= 0 && rate <= 100)) { sFormErr = 'Rate should be a percentage between 0 and 100.'; renderSavingsPanel(); return; }
+    if (!validDate(f.date)) { sFormErr = 'Pick the maturity date.'; renderSavingsPanel(); return; }
+    const body = { bank, label: f.label.trim(), amount, currency: CURRENCIES.includes(f.currency) ? f.currency : 'USD', rate, rateType: f.rateType === 'net' ? 'net' : 'AER',
+      date: f.date, remind: REMIND[f.remind] ? f.remind : 'month', note: f.note.trim(), updatedAt: new Date().toISOString() };
+    try { localStorage.setItem(LASTCUR_KEY, body.currency); } catch {}
+    if (sEditId) savings = savings.map(v => (v.id === sEditId ? { ...v, ...body } : v));
+    else savings.push({ id: newId(), ...body });
+    sFormErr = '';
+    if (persistSavings()) { sform = sblank(); sEditId = null; sPanelOpen = false; }
+    render();
   } else if (e.target.dataset.renew) {
     const id = e.target.dataset.renew, d = $('renew-date').value;
     if (!validDate(d)) return;
@@ -676,19 +930,23 @@ document.addEventListener('change', e => {
     file.text().then(t => {
       const data = JSON.parse(t);
       const list = (Array.isArray(data) ? data : data.items || []).filter(i => i && i.id && i.name && validDate(i.date));
-      if (!list.length) throw new Error();
-      restorePending = list;
-      $('dataMsg').innerHTML = `Replace your ${items.length} items with ${list.length} from the backup? <button class="btn warn" data-act="restore-yes">Replace</button> <button class="btn link" data-act="restore-no">Cancel</button>`;
+      const sl = !Array.isArray(data) && Array.isArray(data.savings) ? data.savings.filter(validSaving) : null;
+      if (!list.length && !(sl && sl.length)) throw new Error();
+      restorePending = { items: list, savings: sl };
+      $('dataMsg').innerHTML = `Replace your ${items.length} items${sl ? ` and ${savings.length} savings accounts` : ''} with ${list.length}${sl ? ` and ${sl.length}` : ''} from the backup? <button class="btn warn" data-act="restore-yes">Replace</button> <button class="btn link" data-act="restore-no">Cancel</button>`;
     }).catch(() => msg('That file is not a Renewal Minder backup.'));
   }
 });
 
 // Another tab changed the list.
-addEventListener('storage', e => { if (e.key === KEY) { items = load(); render(); } });
+addEventListener('storage', e => { if (e.key === KEY) { items = load(); render(); } if (e.key === SKEY) { savings = loadSavings(); render(); } });
+addEventListener('hashchange', () => { const t = location.hash === '#savings' ? 'savings' : 'renewals'; if (t !== tab) setTab(t, true); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && localToday() !== TODAY) render(); });
-new ResizeObserver(() => renderTrack(view())).observe($('track'));
-matchMedia('(max-width:860px)').addEventListener?.('change', () => renderPanel());
+new ResizeObserver(() => renderTrack(trackList())).observe($('track'));
+matchMedia('(max-width:860px)').addEventListener?.('change', () => { renderPanel(); renderSavingsPanel(); });
 items = load();
+savings = loadSavings();
+try { tab = location.hash === '#savings' ? 'savings' : (location.hash ? 'renewals' : (localStorage.getItem(TAB_KEY) === 'savings' ? 'savings' : 'renewals')); } catch {}
 renderInstallTip();
 render();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
