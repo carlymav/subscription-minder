@@ -53,6 +53,19 @@ h1{font-weight:800;font-size:clamp(32px,5vw,46px);line-height:1.05;letter-spacin
 .bar .num b{font-size:14px}
 .bar.past .lab{color:var(--red)}
 @media(max-width:600px){.bar{grid-template-columns:minmax(0,1fr)}.bar .val{flex-wrap:wrap}}
+.gcard{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:24px 0 8px;color:var(--ink);font-size:15px}
+.gcard h2{margin:0 0 6px}
+.gcard p{margin:6px 0}
+.gcard ol{padding-left:20px;margin:8px 0;font-size:14px}
+.gcard ol li{margin:4px 0}
+.gcard code{font-size:13px;background:var(--sea);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.gcard .inline{margin-top:10px}
+.gstat{font-weight:600}
+.gcard .hint{font-size:13px;color:var(--muted)}
+.gstat.bad{color:var(--red)}
+.gbanner{position:fixed;left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:20;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 12px 10px 16px;display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:15px;box-shadow:0 6px 24px rgba(0,0,0,.25);max-width:640px;margin:0 auto}
+.gbanner .btn{flex:0 0 auto}
+body.gcal-on [data-act=ics],body.gcal-on [data-act=s-ics],body.gcal-on #icsAllBtn{display:none}
 .fxnote{flex-basis:100%;color:var(--muted);font-size:13px;margin-top:-4px}
 .band{background:var(--sea);border-block:1px solid var(--seadeep)}
 .band .wrap{padding-block:18px 14px}
@@ -178,8 +191,9 @@ footer .inline{margin:8px 0 12px}
 
 <footer class="wrap">
   <div id="installTip"></div>
+  <section id="gcal" class="gcard" aria-live="polite"></section>
   <h2>Your data</h2>
-  <p>Your list is stored <b>only in this browser on this device</b>. Nothing is sent anywhere. Logos are loaded from Google's favicon service using just the website name you enter. If you use currencies other than US dollars, the day's exchange rates are downloaded from a public rates service (Frankfurter, which uses European Central Bank data). Nothing about you or your list is sent. Your <b>savings accounts</b> never leave this device either: bank logos aren't looked up, and calendar events for them show only the bank name, never the amount.</p>
+  <p>Your list is stored <b>only in this browser on this device</b>. Logos are loaded from Google's favicon service using just the website name you enter. If you use currencies other than US dollars, the day's exchange rates are downloaded from a public rates service (Frankfurter, which uses European Central Bank data). Nothing about you or your list is sent. Your <b>savings accounts</b> never leave this device either: bank logos aren't looked up, and calendar events for them show only the bank name, never the amount. If you connect <b>Google Calendar</b>, the app talks to Google directly from this device: event titles and dates go to the calendar you choose, and nothing passes through anyone else.</p>
   <div class="inline">
     <button class="btn" data-act="ics-all" id="icsAllBtn">Add all to calendar</button>
     <button class="btn pri" data-act="backup">Save a copy to Files</button>
@@ -190,6 +204,7 @@ footer .inline{margin:8px 0 12px}
   <p>Save a copy every so often. Clearing your browser data, or a new phone, will lose the list. On iPhone, <b>Save a copy to Files</b> opens the share sheet: choose <b>Save to Files</b>. Use <b>Restore backup</b> with that file to bring the list back. The CSV version opens in Numbers or Excel for reading, but can't be restored.</p>
 </footer>
 
+<div id="gbanner" class="gbanner" role="status" hidden></div>
 <script>
 {
 const KEY = 'renewal-minder:v1';
@@ -324,7 +339,7 @@ function loadSavings() {
   catch { return []; }
 }
 function persistSavings() {
-  try { localStorage.setItem(SKEY, JSON.stringify(savings)); return true; }
+  try { localStorage.setItem(SKEY, JSON.stringify(savings)); gSchedule(); return true; }
   catch { sFormErr = 'This browser would not save. Private browsing mode can block storage.'; return false; }
 }
 function sblank() { return { bank: '', label: '', amount: '', currency: lastCurrency(), rate: '', rateType: 'AER', date: '', remind: 'month', note: '' }; }
@@ -340,7 +355,7 @@ const curColor = c => CUR_COLOR[c] || 'var(--c0)';
 const money0 = (v, cur = 'USD') => { try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, maximumFractionDigits: Math.abs(v) >= 1000 ? 0 : 2 }).format(v); } catch { return `${Math.round(v)} ${cur}`; } };
 const rateText = x => (x.rate != null && x.rate !== '' ? `${Number(x.rate).toFixed(2)}% ${x.rateType === 'net' ? 'net' : 'AER'}` : '');
 function persist() {
-  try { localStorage.setItem(KEY, JSON.stringify(items)); return true; }
+  try { localStorage.setItem(KEY, JSON.stringify(items)); gSchedule(); return true; }
   catch { formErr = 'This browser would not save. Private browsing mode can block storage.'; return false; }
 }
 if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
@@ -664,6 +679,271 @@ function renderInstallTip() {
 }
 
 
+
+// ---------- Google Calendar sync ----------
+// The app signs in to Google with the OAuth "token" flow (no server), keeps the
+// access token only on this device, and mirrors every item that has calendar
+// alerts as events with fixed ids, so repeated syncs update instead of duplicate.
+const GK = { cid: 'renewal-minder:gcal:client', cal: 'renewal-minder:gcal:calendar', state: 'renewal-minder:gcal:state', tok: 'renewal-minder:gcal:token', oauth: 'renewal-minder:gcal:oauth' };
+const G_SCOPES = ['https://www.googleapis.com/auth/calendar.events', 'https://www.googleapis.com/auth/calendar.calendarlist.readonly'];
+const G_REDIRECT = location.origin + location.pathname;
+const TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } })();
+const gcal = { clientId: '', calendar: null, token: null, calendars: null, account: '', status: '', error: '', busy: false, ui: '' };
+const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
+const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+function gLoad() {
+  gcal.clientId = lsGet(GK.cid, '') || '';
+  gcal.calendar = lsGet(GK.cal, null);
+  const t = lsGet(GK.tok, null);
+  gcal.token = t && t.exp > Date.now() + 60e3 ? t : null;
+}
+const gConnected = () => !!(gcal.clientId && gcal.calendar);
+const gHasToken = () => !!(gcal.token && gcal.token.exp > Date.now() + 60e3);
+const validClientId = v => /^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(v);
+
+function gSignIn({ selectAccount = false, after = '' } = {}) {
+  const st = newId().replace(/[^a-z0-9]/gi, '');
+  try { sessionStorage.setItem(GK.oauth, JSON.stringify({ st, tab, after })); } catch {}
+  lsSet(GK.oauth, { st, tab, after }); // iOS home-screen apps can lose sessionStorage across the round trip
+  const q = new URLSearchParams({ client_id: gcal.clientId, redirect_uri: G_REDIRECT, response_type: 'token', scope: G_SCOPES.join(' '), include_granted_scopes: 'true', state: st });
+  if (selectAccount || !gcal.calendar?.account) q.set('prompt', 'select_account');
+  else q.set('login_hint', gcal.calendar.account);
+  location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + q);
+}
+// Runs before anything reads location.hash. Returns the pending "after" action, or null.
+function gHandleRedirect() {
+  if (!/(^#|&)(access_token|error|state)=/.test(location.hash)) return null;
+  const q = new URLSearchParams(location.hash.slice(1));
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem(GK.oauth) || 'null'); sessionStorage.removeItem(GK.oauth); } catch {}
+  saved = saved || lsGet(GK.oauth, null); lsSet(GK.oauth, null);
+  history.replaceState(null, '', location.pathname + location.search + (saved?.tab === 'savings' ? '#savings' : ''));
+  if (!saved || q.get('state') !== saved.st) { gcal.error = "Google sign-in didn't complete. Please try again."; return null; }
+  if (q.get('error')) { gcal.error = q.get('error') === 'access_denied' ? 'Google access was not allowed.' : `Google sign-in failed (${q.get('error')}).`; return null; }
+  const granted = (q.get('scope') || '').split(/\s+/);
+  if (!granted.includes(G_SCOPES[0])) { gcal.error = 'Calendar access wasn\u2019t granted. On Google\u2019s screen, tick the boxes for your calendar and try again.'; return null; }
+  gcal.token = { v: q.get('access_token'), exp: Date.now() + Number(q.get('expires_in') || 3600) * 1000, list: granted.includes(G_SCOPES[1]) };
+  lsSet(GK.tok, gcal.token);
+  return saved.after || 'signed-in';
+}
+async function gApi(path, { method = 'GET', body, query } = {}) {
+  if (!gHasToken()) throw Object.assign(new Error('Sign-in needed'), { auth: true });
+  const url = 'https://www.googleapis.com/calendar/v3' + path + (query ? '?' + new URLSearchParams(query) : '');
+  const res = await fetch(url, { method, credentials: 'omit', referrerPolicy: 'no-referrer',
+    headers: { Authorization: 'Bearer ' + gcal.token.v, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  if (res.status === 401) { gcal.token = null; lsSet(GK.tok, null); throw Object.assign(new Error('Sign-in needed'), { auth: true }); }
+  if (res.status === 204) return null;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data?.error?.message || `Google Calendar error ${res.status}`), { status: res.status });
+  return data;
+}
+async function gLoadCalendars() {
+  const out = []; let pageToken = '';
+  do {
+    const d = await gApi('/users/me/calendarList', { query: { minAccessRole: 'writer', maxResults: '250', ...(pageToken ? { pageToken } : {}) } });
+    out.push(...(d.items || [])); pageToken = d.nextPageToken || '';
+  } while (pageToken);
+  gcal.calendars = out.map(c => ({ id: c.id, summary: c.summaryOverride || c.summary || c.id, primary: !!c.primary }))
+    .sort((a, b) => (b.primary - a.primary) || a.summary.localeCompare(b.summary));
+  gcal.account = out.find(c => c.primary)?.id || '';
+}
+
+// --- what the calendar should contain ---
+const G_RRULE = { week: 'RRULE:FREQ=WEEKLY', month: 'RRULE:FREQ=MONTHLY', quarter: 'RRULE:FREQ=MONTHLY;INTERVAL=3', year: 'RRULE:FREQ=YEARLY' };
+function gEvId(key) {
+  let core = String(key).toLowerCase().replace(/[^0-9a-v]/g, '').slice(0, 64);
+  if (core.length < 8) { let h = 5381; for (const ch of String(key)) h = (h * 33 + ch.charCodeAt(0)) >>> 0; core += h.toString(32); }
+  return 'rm0' + core; // Google event ids: lowercase a-v and 0-9
+}
+function gEventsFor(it, key) {
+  const leads = [...new Set((REMIND[it.remind] || REMIND.week)[1])].sort((a, b) => a - b);
+  if (!leads.length) return [];
+  const start = nextDate(it), base = gEvId(key);
+  const verb = it.kind === 'savings' ? 'matures' : it.kind === 'expires' ? 'expires' : rolls(it) ? 'renews' : 'is due';
+  const cost = it.kind !== 'savings' && it.cost ? ` (${money(it.cost, curOf(it))})` : '';
+  const rec = rolls(it) ? { recurrence: [G_RRULE[it.cycle]] } : {};
+  const common = { status: 'confirmed', transparency: 'transparent', extendedProperties: { private: { renewalMinder: '1' } },
+    description: 'Added by Renewal Minder. Make changes in the app: edits made here are overwritten at the next sync.' };
+  // Google allows at most 5 alerts per event, each at most 28 days ahead.
+  const near = leads.filter(n => n >= 1 && n <= 28).slice(0, 5);
+  const far = leads.filter(n => !near.includes(n));
+  const evs = [{ id: base, ...common, summary: `${it.name} ${verb}${cost}`, start: { date: start }, end: { date: dstr(dnum(start) + 1) }, ...rec,
+    reminders: { useDefault: false, overrides: near.map(n => ({ method: 'popup', minutes: (n - 1) * 1440 + 900 })) } }]; // 9am, n days before
+  for (const n of far) {
+    const d = dstr(dnum(start) - n);
+    evs.push({ id: base + 'h' + n, ...common, summary: `${it.name} ${verb} ${n === 0 ? 'today' : rel(n)}`,
+      start: { dateTime: `${d}T09:00:00`, timeZone: TZ }, end: { dateTime: `${d}T09:15:00`, timeZone: TZ }, ...rec,
+      reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 0 }] } });
+  }
+  return evs;
+}
+function gDesired() {
+  const out = {};
+  for (const it of items) if (it.remind !== 'none') out['r' + it.id] = gEventsFor(it, it.id);
+  for (const x of savings) if (x.remind !== 'none') out['s' + x.id] = gEventsFor(savingsIcsItem(x), 's' + x.id);
+  return out;
+}
+function gState() {
+  const st = lsGet(GK.state, null);
+  return st && gcal.calendar && st.cal === gcal.calendar.id && st.ev ? st : { cal: gcal.calendar?.id || '', ev: {} };
+}
+function gPending() {
+  if (!gConnected()) return 0;
+  const st = gState(), want = gDesired(); let n = 0;
+  for (const k in want) if (st.ev[k]?.sig !== JSON.stringify(want[k])) n++;
+  for (const k in st.ev) if (!want[k]) n++;
+  return n;
+}
+async function gPut(cal, ev) {
+  try { await gApi(`/calendars/${cal}/events/${ev.id}`, { method: 'PUT', body: ev }); }
+  catch (e) { if (e.status === 404) await gApi(`/calendars/${cal}/events`, { method: 'POST', body: ev }); else throw e; }
+}
+async function gDel(cal, id) {
+  try { await gApi(`/calendars/${cal}/events/${id}`, { method: 'DELETE' }); }
+  catch (e) { if (e.status !== 404 && e.status !== 410) throw e; }
+}
+let gTimer, gRunning = false, gAgain = false;
+function gSchedule() { if (!gConnected()) return; clearTimeout(gTimer); gTimer = setTimeout(gSync, 700); }
+async function gSync() {
+  if (!gConnected()) return;
+  if (gRunning) { gAgain = true; return; }
+  if (!gHasToken()) { gcal.status = 'auth'; gRender(); return; }
+  gRunning = true; gcal.status = 'syncing'; gcal.error = ''; gRender();
+  const st = gState(), cal = encodeURIComponent(gcal.calendar.id);
+  try {
+    const want = gDesired();
+    for (const k of Object.keys(st.ev)) {
+      if (want[k]) continue;
+      for (const id of st.ev[k].ids) await gDel(cal, id);
+      delete st.ev[k]; lsSet(GK.state, st);
+    }
+    for (const [k, evs] of Object.entries(want)) {
+      const sig = JSON.stringify(evs);
+      if (st.ev[k]?.sig === sig) continue;
+      for (const ev of evs) await gPut(cal, ev);
+      for (const id of st.ev[k]?.ids || []) if (!evs.some(e => e.id === id)) await gDel(cal, id);
+      st.ev[k] = { sig, ids: evs.map(e => e.id) }; lsSet(GK.state, st);
+    }
+    gcal.status = 'ok'; gcal.synced = Date.now();
+  } catch (e) {
+    if (e.auth) gcal.status = 'auth';
+    else { gcal.status = 'error'; gcal.error = e.status === 403 || e.status === 404 ? `Can't write to \u201c${gcal.calendar.summary}\u201d any more. Choose another calendar.` : e.message; }
+  } finally {
+    gRunning = false; gRender();
+    if (gAgain) { gAgain = false; gSchedule(); }
+  }
+}
+async function gRemoveAll() {
+  const st = gState(), cal = encodeURIComponent(gcal.calendar.id);
+  for (const k of Object.keys(st.ev)) { for (const id of st.ev[k].ids) await gDel(cal, id); delete st.ev[k]; lsSet(GK.state, st); }
+}
+function gForget() {
+  const tok = gcal.token?.v;
+  lsSet(GK.cal, null); lsSet(GK.state, null); lsSet(GK.tok, null);
+  Object.assign(gcal, { calendar: null, token: null, calendars: null, account: '', status: '', ui: '' });
+  if (tok) fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(tok), { method: 'POST', mode: 'no-cors', credentials: 'omit' }).catch(() => {});
+}
+async function gDisconnect(removeEvents) {
+  if (removeEvents) {
+    if (!gHasToken()) { gSignIn({ after: 'remove' }); return; }
+    gcal.busy = true; gcal.ui = ''; gRender();
+    try { await gRemoveAll(); } catch (e) { gcal.busy = false; gcal.error = e.auth ? 'Sign in again to remove the events.' : e.message; gRender(); return; }
+  }
+  gcal.busy = false; gForget(); gRender(); msg(removeEvents ? 'Disconnected and removed the app\u2019s events.' : 'Disconnected. Existing events were left in your calendar.');
+}
+async function gPick(id) {
+  const c = gcal.calendars?.find(v => v.id === id);
+  if (!c) return;
+  if (gcal.calendar && gcal.calendar.id !== c.id && gHasToken()) {
+    gcal.busy = true; gRender();
+    try { await gRemoveAll(); } catch { /* old calendar may be gone; carry on */ }
+    gcal.busy = false;
+  }
+  gcal.calendar = { id: c.id, summary: c.summary, account: gcal.account };
+  lsSet(GK.cal, gcal.calendar); lsSet(GK.state, { cal: c.id, ev: {} });
+  gcal.ui = ''; gSync();
+}
+async function gAfterSignIn(after) {
+  try {
+    if (after === 'remove') { await gDisconnect(true); return; }
+    if (!gcal.calendar || after === 'pick') {
+      if (!gcal.token.list) { gcal.error = 'To choose a calendar, allow the app to see your calendar list on Google\u2019s screen.'; gRender(); return; }
+      gcal.busy = true; gRender(); await gLoadCalendars(); gcal.busy = false; gcal.ui = 'pick'; gRender(); return;
+    }
+    gSync();
+  } catch (e) { gcal.busy = false; gcal.error = e.message; gRender(); }
+}
+
+function gRender() {
+  document.body.classList.toggle('gcal-on', gConnected());
+  const el = $('gcal');
+  const errLine = gcal.error ? `<p class="gstat bad">${esc(gcal.error)}</p>` : '';
+  if (!gConnected()) $('gbanner').hidden = true;
+  if (!gcal.clientId || gcal.ui === 'setup') {
+    const open = gcal.ui === 'setup';
+    el.innerHTML = `<h2>Google Calendar</h2>
+      <p>Keep a Google calendar in step with this app: events are added, changed and removed for you as you edit items here, on both tabs. You choose the Google account and the calendar.</p>
+      ${open ? `<p><b>One-time setup (about 10 minutes, on a computer is easiest):</b></p>
+      <ol>
+        <li>Go to <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a> and create a project, e.g. \u201cRenewal Minder\u201d.</li>
+        <li>In <b>APIs &amp; Services \u2192 Library</b>, turn on the <b>Google Calendar API</b>.</li>
+        <li>In <b>Google Auth Platform</b> (OAuth consent screen): choose <b>External</b>, give it a name and your email. Under <b>Audience</b>, add both of your Google accounts as <b>test users</b>.</li>
+        <li>Under <b>Clients</b>, create a client of type <b>Web application</b>. Authorised JavaScript origin: <code>${esc(location.origin)}</code>. Authorised redirect URI: <code>${esc(G_REDIRECT)}</code>.</li>
+        <li>Copy the <b>Client ID</b> and paste it here.</li>
+      </ol>
+      <form id="gcid-form" class="inline" novalidate><input id="gcid" value="${esc(gcal.clientId)}" placeholder="1234\u2026.apps.googleusercontent.com" autocapitalize="off" autocorrect="off" spellcheck="false" style="flex:1 1 260px;width:auto">
+        <button class="btn pri">Save</button>${gcal.clientId ? '<button type="button" class="btn link" data-act="g-cancel">Cancel</button>' : ''}</form>
+      <p class="hint">The client ID isn\u2019t secret and only lets this app ask for your permission. Google will say the app isn\u2019t verified: that\u2019s expected for your own app, so choose <b>Continue</b>.</p>`
+      : `<div class="inline"><button class="btn pri" data-act="g-setup">Set up</button></div>`}${errLine}`;
+    return;
+  }
+  if (gcal.ui === 'pick' && gcal.calendars) {
+    el.innerHTML = `<h2>Google Calendar</h2>
+      <p>Signed in as <b>${esc(gcal.account || 'your Google account')}</b>. Which calendar should the events go in?</p>
+      <div class="inline"><select id="gpick" style="flex:1 1 240px;width:auto">${gcal.calendars.map(c => `<option value="${esc(c.id)}" ${c.id === gcal.calendar?.id ? 'selected' : ''}>${esc(c.summary)}${c.primary ? ' (main)' : ''}</option>`).join('')}</select>
+      <button class="btn pri" data-act="g-pick">Use this calendar</button><button class="btn link" data-act="g-cancel">Cancel</button></div>
+      ${gcal.calendar ? `<p class="hint">Events already in \u201c${esc(gcal.calendar.summary)}\u201d will be moved.</p>` : ''}${errLine}`;
+    return;
+  }
+  if (!gcal.calendar) {
+    el.innerHTML = `<h2>Google Calendar</h2>
+      <p>Sign in to choose the Google account and calendar to use.</p>
+      <div class="inline"><button class="btn pri" data-act="g-connect"${gcal.busy ? ' disabled' : ''}>${gcal.busy ? 'Loading calendars\u2026' : 'Connect Google Calendar'}</button><button class="btn link" data-act="g-setup">Change client ID</button></div>${errLine}`;
+    return;
+  }
+  const pend = gPending(), n = Object.values(gState().ev).reduce((a, v) => a + v.ids.length, 0);
+  const status = gcal.busy ? 'Working\u2026'
+    : gcal.status === 'syncing' ? 'Updating your calendar\u2026'
+    : gcal.status === 'error' ? ''
+    : pend ? `${pend} change${pend === 1 ? '' : 's'} waiting.${gHasToken() ? '' : ' Google needs you to sign in again to send them.'}`
+    : `Up to date: ${n} event${n === 1 ? '' : 's'}.`;
+  el.innerHTML = `<h2>Google Calendar</h2>
+    <p>Events go to <b>${esc(gcal.calendar.summary)}</b>${gcal.calendar.account ? ` in <b>${esc(gcal.calendar.account)}</b>` : ''}.</p>
+    ${status ? `<p class="gstat">${esc(status)}</p>` : ''}${errLine}
+    ${gcal.ui === 'disconnect' ? `<p><b>Disconnect from Google Calendar?</b></p>
+      <div class="inline"><button class="btn warn" data-act="g-disc-remove">Remove the app\u2019s events and disconnect</button><button class="btn" data-act="g-disc-keep">Disconnect, keep events</button><button class="btn link" data-act="g-cancel">Cancel</button></div>`
+    : `<div class="inline"><button class="btn${pend || gcal.status === 'error' ? ' pri' : ''}" data-act="g-sync"${gcal.busy || gcal.status === 'syncing' ? ' disabled' : ''}>Sync now</button><button class="btn" data-act="g-change">Change calendar</button><button class="btn link" data-act="g-disc">Disconnect</button></div>
+      <p class="hint">To use your other Google account, disconnect and connect again. Calendar alerts more than 28 days ahead appear as short 9am \u201cheads-up\u201d events, because Google doesn\u2019t allow alerts that early.</p>`}`;
+  const banner = $('gbanner');
+  const show = (pend && (!gHasToken() || gcal.status === 'auth')) || gcal.status === 'error';
+  banner.hidden = !show;
+  if (show) banner.innerHTML = `<span>${gcal.status === 'error' ? 'Google Calendar couldn\u2019t be updated.' : `Calendar: ${pend} change${pend === 1 ? '' : 's'} not sent yet.`}</span><button class="btn sm" data-act="${gcal.status === 'error' ? 'g-details' : 'g-sync'}">${gcal.status === 'error' ? 'Details' : 'Sync now'}</button>`;
+}
+function gClick(a) {
+  if (a === 'g-setup') { gcal.ui = 'setup'; gcal.error = ''; gRender(); $('gcid')?.focus(); }
+  else if (a === 'g-cancel') { gcal.ui = ''; gcal.error = ''; gRender(); }
+  else if (a === 'g-connect') { gcal.error = ''; gSignIn({ selectAccount: true }); }
+  else if (a === 'g-pick') gPick($('gpick').value);
+  else if (a === 'g-change') { gcal.error = ''; if (gHasToken() && gcal.token.list) gAfterSignIn('pick'); else gSignIn({ after: 'pick' }); }
+  else if (a === 'g-disc') { gcal.ui = 'disconnect'; gRender(); }
+  else if (a === 'g-disc-remove') gDisconnect(true);
+  else if (a === 'g-disc-keep') gDisconnect(false);
+  else if (a === 'g-details') $('gcal').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  else if (a === 'g-sync') { gcal.error = ''; if (gHasToken()) gSync(); else gSignIn(); }
+  else return false;
+  return true;
+}
+
 // ---------- savings tab ----------
 function savingsTotals(list) {
   const by = {};
@@ -853,6 +1133,7 @@ document.addEventListener('click', e => {
     $('dataMsg').textContent = `Restored ${n.items.length} items${n.savings ? ` and ${n.savings.length} savings accounts` : ''}.`;
   }
   else if (a === 'tab') setTab(b.dataset.tab);
+  else if (a.startsWith('g-')) gClick(a);
   else if (a === 's-open-panel') { sPanelOpen = true; renderSavingsPanel(); $('s-bank').focus(); }
   else if (a === 's-cancel-edit') { sform = sblank(); sEditId = null; sPanelOpen = false; sFormErr = ''; sConfirmDel = null; renderSavingsPanel(); }
   else if (a === 's-edit') { const x = savings.find(v => v.id === id); if (x) { sform = { ...sblank(), ...x, amount: x.amount, rate: x.rate ?? '' }; sEditId = id; sPanelOpen = true; sFormErr = ''; sConfirmDel = null; renderSavingsList(sview()); renderSavingsPanel(); $('spanel').scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
@@ -890,6 +1171,10 @@ document.addEventListener('submit', e => {
     formErr = '';
     if (persist()) { form = blank(); editId = null; panelOpen = false; }
     render();
+  } else if (e.target.id === 'gcid-form') {
+    const v = $('gcid').value.trim();
+    if (!validClientId(v)) { gcal.error = 'That doesn\u2019t look like a client ID. It ends in .apps.googleusercontent.com.'; gRender(); return; }
+    gcal.clientId = v; lsSet(GK.cid, v); gcal.ui = ''; gcal.error = ''; gRender();
   } else if (e.target.id === 'savings-form') {
     readSavingsForm();
     const f = sform, bank = f.bank.trim();
@@ -946,9 +1231,14 @@ new ResizeObserver(() => renderTrack(trackList())).observe($('track'));
 matchMedia('(max-width:860px)').addEventListener?.('change', () => { renderPanel(); renderSavingsPanel(); });
 items = load();
 savings = loadSavings();
+gLoad();
+const gAfter = gHandleRedirect();
 try { tab = location.hash === '#savings' ? 'savings' : (location.hash ? 'renewals' : (localStorage.getItem(TAB_KEY) === 'savings' ? 'savings' : 'renewals')); } catch {}
 renderInstallTip();
 render();
+gRender();
+if (gAfter) gAfterSignIn(gAfter);
+else if (gConnected() && gHasToken()) gSync();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
