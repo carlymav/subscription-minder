@@ -570,7 +570,9 @@ addEventListener('pagehide', saveSpan);
   const end = e => {
     if (!pts.delete(e.pointerId)) return;
     if (pts.size < 2) pinch = null;
-    if (pts.size === 0) { drag = null; track.classList.remove('dragging'); gestureActive = false; redrawTrack(); }
+    // Only redraw after a real drag or pinch. Redrawing after a plain tap would replace the marker
+    // before Safari delivers its click, and the tap would be lost.
+    if (pts.size === 0) { drag = null; track.classList.remove('dragging'); gestureActive = false; if (swallowClick) redrawTrack(); }
   };
   addEventListener('pointerup', end);
   addEventListener('pointercancel', end);
